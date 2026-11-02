@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/providers"
@@ -25,7 +27,13 @@ type Registry struct {
 	order     []string
 	activeID  string
 	runtimes  map[string]providers.Runtime
+	// models is each provider's last listing, served when a new one fails.
+	models map[string][]string
 }
+
+// modelsTimeout keeps a listing under the 10 s clients wait for the daemon,
+// so a slow provider falls back to its last listing instead of a timeout.
+var modelsTimeout = 8 * time.Second
 
 type ProviderSpec struct {
 	ID              string
@@ -46,6 +54,7 @@ func New(activeProviderID string, providerSpecs []ProviderSpec) *Registry {
 		order:     make([]string, 0, len(providerSpecs)),
 		activeID:  strings.TrimSpace(activeProviderID),
 		runtimes:  map[string]providers.Runtime{},
+		models:    map[string][]string{},
 	}
 	for _, provider := range providerSpecs {
 		id := strings.TrimSpace(provider.ID)
@@ -127,6 +136,8 @@ func (r *Registry) Models(ctx context.Context, providerID string) ([]string, err
 		}
 		return nil, fmt.Errorf("%w: %q", ErrProviderNotConfigured, strings.TrimSpace(providerID))
 	}
+	ctx, cancel := context.WithTimeout(ctx, modelsTimeout)
+	defer cancel()
 	models, err := discovery.Models(ctx, discovery.ModelDiscoveryInput{
 		ID:      cfg.ID,
 		Type:    cfg.Type,
@@ -134,9 +145,15 @@ func (r *Registry) Models(ctx context.Context, providerID string) ([]string, err
 		APIKey:  cfg.APIKey,
 		Model:   cfg.Model,
 	})
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if err != nil {
+		if last, ok := r.models[cfg.ID]; ok {
+			return slices.Clone(last), nil
+		}
 		return nil, err
 	}
+	r.models[cfg.ID] = slices.Clone(models)
 	return models, nil
 }
 

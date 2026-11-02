@@ -6,6 +6,9 @@
   download limit) is saved to temporary storage under `telegram/videos/` and
   sent to the session with its caption and a note naming the file. Before,
   the bot ignored it without a word.
+- **Model lists.** A session's model list gives the provider 8 s, under the
+  10 s clients wait, and falls back to the provider's last listing when it is
+  slow or down, instead of a `context deadline exceeded` in the model picker.
 - Telegram: a photo or file that storage failed to save no longer crashes
   the handler after the bot reported the failure.
 

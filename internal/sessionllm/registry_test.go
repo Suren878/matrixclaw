@@ -2,8 +2,13 @@ package sessionllm
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Suren878/matrixclaw/internal/providers"
 )
@@ -44,6 +49,34 @@ func TestAliasesFindTheConfiguredProvider(t *testing.T) {
 	option, model, err := reg.Normalize("or", "")
 	if err != nil || option.ID != "openrouter" || model != "qwen/qwen3-coder" {
 		t.Fatalf("option=%+v model=%q err=%v", option, model, err)
+	}
+}
+
+func TestModelsFallBackToTheLastListingWhenTheProviderIsSlow(t *testing.T) {
+	original := modelsTimeout
+	modelsTimeout = 50 * time.Millisecond
+	defer func() { modelsTimeout = original }()
+	var slow atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if slow.Load() {
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"m1"},{"id":"m2"}]}`))
+	}))
+	defer server.Close()
+	reg := New("gw", []ProviderSpec{{ID: "gw", Type: providers.TypeOpenAICompat, APIKey: "k", BaseURL: server.URL + "/v1", Model: "m1"}})
+
+	if models, err := reg.Models(context.Background(), "gw"); err != nil || len(models) != 2 {
+		t.Fatalf("first listing = %v, %v", models, err)
+	}
+	slow.Store(true)
+	models, err := reg.Models(context.Background(), "gw")
+	if err != nil || !slices.Equal(models, []string{"m1", "m2"}) {
+		t.Fatalf("listing of a slow provider = %v, %v; want the last one", models, err)
+	}
+	if _, err := New("gw", []ProviderSpec{{ID: "gw", Type: providers.TypeOpenAICompat, APIKey: "k", BaseURL: server.URL + "/v1", Model: "m1"}}).Models(context.Background(), "gw"); err == nil {
+		t.Fatal("a slow provider with no earlier listing returned no error")
 	}
 }
 
