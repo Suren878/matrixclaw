@@ -23,6 +23,9 @@ type Message struct {
 	Document           *Document             `json:"document,omitempty"`
 	Voice              *Voice                `json:"voice,omitempty"`
 	Audio              *Audio                `json:"audio,omitempty"`
+	Video              *Video                `json:"video,omitempty"`
+	VideoNote          *Video                `json:"video_note,omitempty"`
+	Animation          *Video                `json:"animation,omitempty"`
 	Location           *Location             `json:"location,omitempty"`
 	ReplyToMessage     *Message              `json:"reply_to_message,omitempty"`
 	ReplyMarkup        *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
@@ -50,6 +53,16 @@ type Voice struct {
 }
 
 type Audio struct {
+	FileID   string `json:"file_id"`
+	FileName string `json:"file_name,omitempty"`
+	MIMEType string `json:"mime_type,omitempty"`
+	FileSize int64  `json:"file_size,omitempty"`
+	Duration int    `json:"duration,omitempty"`
+}
+
+// Video is a video, a round video note or a GIF animation; a video note has no
+// file name or MIME type.
+type Video struct {
 	FileID   string `json:"file_id"`
 	FileName string `json:"file_name,omitempty"`
 	MIMEType string `json:"mime_type,omitempty"`

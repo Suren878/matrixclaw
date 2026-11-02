@@ -91,6 +91,48 @@ func TestDocumentDownloadUsesTelegramFileSizeLimit(t *testing.T) {
 	}
 }
 
+func TestVideoNoteIsStoredAndSentToTheAgentByPath(t *testing.T) {
+	var saved localstorage.FileSaveRequest
+	var sent core.HandleMessageInput
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/modules/storage/temp":
+			_ = json.NewDecoder(r.Body).Decode(&saved)
+			_ = json.NewEncoder(w).Encode(localstorage.TempFileResponse{File: localstorage.TempEntry{Path: saved.Path, MIMEType: saved.MIMEType, Size: 5}})
+		case "/v1/messages":
+			_ = json.NewDecoder(r.Body).Decode(&sent)
+			_ = json.NewEncoder(w).Encode(core.AcceptRunResult{SessionID: "session-1", Status: core.AcceptRunStatusQueued})
+		case "/v1/client-deliveries":
+			_ = json.NewEncoder(w).Encode(core.ClientDeliveriesResponse{})
+		default:
+			http.Error(w, "unexpected request", http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	api := &documentImageBotAPI{content: []byte("video")}
+	worker := newWorker(Config{BaseURL: server.URL}, api)
+
+	err := worker.handleTextMessage(context.Background(), &Message{
+		MessageID: 7,
+		Chat:      Chat{ID: 42, Type: "private"},
+		From:      &User{ID: 42},
+		Caption:   "what is said here?",
+		VideoNote: &Video{FileID: "note", FileSize: 5, Duration: 12},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(saved.Path, "telegram/videos/chat42-") || saved.MIMEType != "video/mp4" {
+		t.Fatalf("saved path=%q mime=%q", saved.Path, saved.MIMEType)
+	}
+	for _, want := range []string{"what is said here?", "Video note attached: " + saved.Path, "video/mp4, 5 bytes, 12 s"} {
+		if !strings.Contains(sent.Text, want) {
+			t.Errorf("agent text = %q, want %q", sent.Text, want)
+		}
+	}
+}
+
 func mustFileSaveContent(t *testing.T, request localstorage.FileSaveRequest) []byte {
 	t.Helper()
 	content, err := request.ContentBytes()

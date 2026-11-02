@@ -20,6 +20,9 @@ import (
 
 const maxTelegramAudioBytes int64 = 25 << 20
 
+// maxTelegramVideoBytes is the largest file the Bot API lets a bot download.
+const maxTelegramVideoBytes int64 = 20 << 20
+
 func (w *Worker) handleTextMessage(ctx context.Context, message *Message) error {
 	if message == nil || !w.allowMessage(message) {
 		return nil
@@ -29,6 +32,9 @@ func (w *Worker) handleTextMessage(ctx context.Context, message *Message) error 
 	}
 	if len(message.Photo) > 0 {
 		return w.handlePhotoMessage(ctx, message)
+	}
+	if video, kind := messageVideo(message); video != nil {
+		return w.handleVideoMessage(ctx, message, *video, kind)
 	}
 	if message.Document != nil {
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(message.Document.MIMEType)), "image/") {
@@ -204,7 +210,7 @@ func (w *Worker) handleStoredDocumentMessage(ctx context.Context, message *Messa
 	}
 	tempPath := fmt.Sprintf("telegram/files/chat%d-%d-%s", target.chatID, time.Now().UnixNano(), safeStorageFileName(upload.name))
 	entry, err := w.saveTemporaryTelegramUpload(ctx, target, tempPath, upload, []string{"telegram", "temporary"})
-	if err != nil {
+	if entry == nil || err != nil {
 		return err
 	}
 	notice := fmt.Sprintf("Temporary file saved: %s\nUse /modules -> Storage -> Temporary Files to save it permanently or delete it.", entry.Path)
@@ -220,6 +226,55 @@ func (w *Worker) handleStoredDocumentMessage(ctx context.Context, message *Messa
 		notice = fmt.Sprintf("I can't open %s as an image (%s). Supported image formats: JPEG, PNG, GIF, and WebP.\n%s", name, mimeType, notice)
 	}
 	return w.sendText(ctx, target, notice)
+}
+
+// messageVideo is the video a message carries and what to call it. A GIF also
+// comes with a duplicate document, so videos are looked at before documents.
+func messageVideo(message *Message) (*Video, string) {
+	switch {
+	case message.Animation != nil:
+		return message.Animation, "GIF animation"
+	case message.VideoNote != nil:
+		return message.VideoNote, "Video note"
+	case message.Video != nil:
+		return message.Video, "Video"
+	case message.Document != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(message.Document.MIMEType)), "video/"):
+		doc := message.Document
+		return &Video{FileID: doc.FileID, FileName: doc.FileName, MIMEType: doc.MIMEType, FileSize: doc.FileSize}, "Video"
+	}
+	return nil, ""
+}
+
+// handleVideoMessage saves the video to temporary storage and sends the caption
+// to the agent with a note naming the file, since chat models cannot watch it.
+func (w *Worker) handleVideoMessage(ctx context.Context, message *Message, video Video, kind string) error {
+	target := targetFromMessage(message)
+	upload, err := w.downloadTelegramUpload(ctx, target, telegramUploadRequest{
+		fileID:               video.FileID,
+		fileSize:             video.FileSize,
+		fileName:             video.FileName,
+		mimeType:             video.MIMEType,
+		maxBytes:             maxTelegramVideoBytes,
+		tooLargeFormat:       "Video is too large: %d bytes. Telegram lets bots download files up to 20 MB.",
+		lookupFailedFormat:   "Telegram video lookup failed: %v",
+		downloadFailedFormat: "Telegram video download failed: %v",
+		inferMIMEFromPath:    video.MIMEType == "",
+		fallbackMIME:         "video/mp4",
+	})
+	if upload == nil || err != nil {
+		return err
+	}
+	tempPath := fmt.Sprintf("telegram/videos/chat%d-%d-%s", target.chatID, time.Now().UnixNano(), safeStorageFileName(upload.name))
+	entry, err := w.saveTemporaryTelegramUpload(ctx, target, tempPath, upload, []string{"telegram", "temporary", "video"})
+	if entry == nil || err != nil {
+		return err
+	}
+	details := fmt.Sprintf("%s, %d bytes", entry.MIMEType, entry.Size)
+	if video.Duration > 0 {
+		details += fmt.Sprintf(", %d s", video.Duration)
+	}
+	note := fmt.Sprintf("%s attached: %s (%s), saved in temporary storage. You cannot watch it, but tools that take a storage path can use it.", kind, entry.Path, details)
+	return w.sendUserMessage(ctx, target, strings.TrimSpace(strings.TrimSpace(message.Caption)+"\n\n"+note))
 }
 
 func (w *Worker) handleVoiceMessage(ctx context.Context, message *Message) error {
@@ -514,7 +569,7 @@ func (w *Worker) sendImageMessage(ctx context.Context, target chatTarget, captio
 		name:     name,
 		mimeType: mimeType,
 	}, []string{"telegram", "temporary", "image"})
-	if err != nil {
+	if entry == nil || err != nil {
 		return err
 	}
 	text := strings.TrimSpace(caption)

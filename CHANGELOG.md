@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Telegram video.** A video, video note or GIF (up to 20 MB, the Bot API
+  download limit) is saved to temporary storage under `telegram/videos/` and
+  sent to the session with its caption and a note naming the file. Before,
+  the bot ignored it without a word.
+- Telegram: a photo or file that storage failed to save no longer crashes
+  the handler after the bot reported the failure.
+
 ## v0.2.3
 
 The assistant now works with images: it draws them, edits photos you send and

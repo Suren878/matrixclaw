@@ -132,6 +132,7 @@ mode supports text answers only.
 | You send | What happens |
 |---|---|
 | Photo or image (JPEG, PNG, GIF, WebP; up to 8 MB) | Saved to temporary Storage and sent to the session with your caption ("Describe this image." without one). With the image module on, a caption such as "make it a watercolor" edits it. |
+| Video, video note or GIF (up to 20 MB, Telegram's download limit for bots) | Saved to temporary Storage under `telegram/videos/` and sent to the session with your caption and a note naming the file. Chat models cannot watch it, but tools that take a storage path can use it. |
 | Other file (up to 25 MB) | Saved to temporary Storage under `telegram/files/`; the bot replies with the path. Keep or delete it from `/modules → Storage → Temporary Files`. |
 | Voice message or audio (up to 25 MB) | Transcribed by the STT module; the bot replies `Transcribed: <text>` and sends the text to the session. |
 | Location | Sent as a prompt with the coordinates and the street address from OpenStreetMap. |
