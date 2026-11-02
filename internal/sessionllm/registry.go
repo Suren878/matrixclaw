@@ -28,7 +28,12 @@ type Registry struct {
 	activeID  string
 	runtimes  map[string]providers.Runtime
 	// models is each provider's last listing, served when a new one fails.
-	models map[string][]string
+	models map[string]modelListing
+}
+
+type modelListing struct {
+	ids []string
+	at  time.Time
 }
 
 // modelsTimeout keeps a listing under the 10 s clients wait for the daemon,
@@ -54,7 +59,7 @@ func New(activeProviderID string, providerSpecs []ProviderSpec) *Registry {
 		order:     make([]string, 0, len(providerSpecs)),
 		activeID:  strings.TrimSpace(activeProviderID),
 		runtimes:  map[string]providers.Runtime{},
-		models:    map[string][]string{},
+		models:    map[string]modelListing{},
 	}
 	for _, provider := range providerSpecs {
 		id := strings.TrimSpace(provider.ID)
@@ -149,11 +154,11 @@ func (r *Registry) Models(ctx context.Context, providerID string) ([]string, err
 	defer r.mu.Unlock()
 	if err != nil {
 		if last, ok := r.models[cfg.ID]; ok {
-			return slices.Clone(last), nil
+			return slices.Clone(last.ids), fmt.Errorf("%w; showing the list from %s", err, last.at.Format("15:04"))
 		}
 		return nil, err
 	}
-	r.models[cfg.ID] = slices.Clone(models)
+	r.models[cfg.ID] = modelListing{ids: slices.Clone(models), at: time.Now()}
 	return models, nil
 }
 

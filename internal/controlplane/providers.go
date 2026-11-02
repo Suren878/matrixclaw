@@ -209,10 +209,13 @@ type modelChoice struct {
 
 func (c modelChoice) picker() PickerData {
 	picker := NewPickerData(PickerSessionModels, c.title).Command(c.command).Back(c.back)
-	models := c.models
+	models, failure := c.models, c.failure
 	if len(models) == 0 {
-		picker.Meta(textutil.FirstNonEmpty(c.failure, "No models listed."))
+		failure = textutil.FirstNonEmpty(failure, "No models listed.")
 		models = []string{c.fallback}
+	}
+	if failure != "" {
+		picker.Meta(failure)
 	}
 	for _, model := range models {
 		if model = strings.TrimSpace(model); model != "" {

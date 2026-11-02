@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -57,12 +58,14 @@ func TestModelsFallBackToTheLastListingWhenTheProviderIsSlow(t *testing.T) {
 	modelsTimeout = 50 * time.Millisecond
 	defer func() { modelsTimeout = original }()
 	var slow atomic.Bool
+	listing := atomic.Value{}
+	listing.Store(`{"data":[{"id":"m1"},{"id":"m2"}]}`)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if slow.Load() {
 			<-r.Context().Done()
 			return
 		}
-		_, _ = w.Write([]byte(`{"data":[{"id":"m1"},{"id":"m2"}]}`))
+		_, _ = w.Write([]byte(listing.Load().(string)))
 	}))
 	defer server.Close()
 	reg := New("gw", []ProviderSpec{{ID: "gw", Type: providers.TypeOpenAICompat, APIKey: "k", BaseURL: server.URL + "/v1", Model: "m1"}})
@@ -72,9 +75,15 @@ func TestModelsFallBackToTheLastListingWhenTheProviderIsSlow(t *testing.T) {
 	}
 	slow.Store(true)
 	models, err := reg.Models(context.Background(), "gw")
-	if err != nil || !slices.Equal(models, []string{"m1", "m2"}) {
-		t.Fatalf("listing of a slow provider = %v, %v; want the last one", models, err)
+	if !slices.Equal(models, []string{"m1", "m2"}) || err == nil || !strings.Contains(err.Error(), "showing the list from") {
+		t.Fatalf("listing of a slow provider = %v, %v; want the last one, marked as such", models, err)
 	}
+	slow.Store(false)
+	listing.Store(`{"data":[{"id":"m3"}]}`)
+	if models, err := reg.Models(context.Background(), "gw"); err != nil || !slices.Equal(models, []string{"m3"}) {
+		t.Fatalf("listing after the provider changed = %v, %v; want the new one", models, err)
+	}
+	slow.Store(true)
 	if _, err := New("gw", []ProviderSpec{{ID: "gw", Type: providers.TypeOpenAICompat, APIKey: "k", BaseURL: server.URL + "/v1", Model: "m1"}}).Models(context.Background(), "gw"); err == nil {
 		t.Fatal("a slow provider with no earlier listing returned no error")
 	}
