@@ -39,6 +39,20 @@ type RuntimeAgent interface {
 	Close() error
 }
 
+// ImageGenerator is an agent that draws images with its own tools: Codex
+// does, Claude Code does not.
+type ImageGenerator interface {
+	GenerateImage(ctx context.Context, req ImageRequest) ([]byte, error)
+}
+
+type ImageRequest struct {
+	Prompt string
+	// Size is an optional WIDTHxHEIGHT the agent is asked for.
+	Size string
+	// Images are local files to edit, the first one, or take as references.
+	Images []string
+}
+
 // Permissions are what the agent may do unasked; each adapter maps them to
 // its own terms.
 type Permissions struct {

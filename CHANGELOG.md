@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Images through an external agent.** The image module can hand
+  `generate_image` to an external agent that draws with its own tools:
+  Codex, through its image generation tool and the Codex CLI's ChatGPT
+  sign-in. Pick "Codex (external agent)" as the provider in `/modules` ->
+  Image generation; it edits attached photos too. Claude Code does not draw
+  and is not offered.
+
 - **Telegram video.** A video, video note or GIF (up to 20 MB, the Bot API
   download limit) is saved to temporary storage under `telegram/videos/` and
   sent to the session with its caption and a note naming the file. Before,

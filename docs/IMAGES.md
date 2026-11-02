@@ -8,15 +8,23 @@ any configured provider that serves the OpenAI images API
 OpenAI-compatible server, and Gemini through its `/openai` path. Anthropic and
 Codex providers generate no images and are not offered.
 
+An external agent that draws with its own tools can make the images
+instead. Of the built-in agents only Codex does (its image generation tool,
+with the ChatGPT sign-in of the Codex CLI); Claude Code does not and is not
+offered. See [External agents](EXTERNAL_AGENTS.md) to install and enable one.
+
 ## Setup
 
 `/modules` -> Image generation:
 
-- **Provider**: one of the configured providers. Its API key and base URL are
-  used as they are; the module stores no key of its own.
+- **Provider**: one of the configured providers, or an installed and enabled
+  external agent that draws, shown as "Codex (external agent)". A provider's
+  API key and base URL are used as they are; the module stores no key of its
+  own.
 - **Model**: picked from the provider's `/models` list, or typed when the
   provider does not list its models. It is independent of the chat model, so
-  one provider can chat with one model and draw with another.
+  one provider can chat with one model and draw with another. An agent draws
+  with its own image model and has no model setting.
 - **Size**: `WIDTHxHEIGHT` sent with every request; empty leaves the size to
   the provider.
 - **Enabled**: the tool is offered only while the module is on and the
@@ -30,6 +38,19 @@ In setup.json:
 }
 ```
 
+With an agent, `"provider": "agent:codex-app"` and no model.
+
+### Codex
+
+Each call runs one `codex exec --json --sandbox read-only` turn in an empty
+temporary directory, asking for exactly one image from Codex's image
+generation tool. Images to edit go in with `--image`; the size is asked for
+in the prompt, and Codex may round it to a size its model makes (1536x1024,
+for one). The image is read from where Codex saves it,
+`$CODEX_HOME/generated_images/<thread id>/` (`~/.codex` by default), and
+Codex keeps its copy. A turn takes about half a minute and counts against the
+ChatGPT plan's image limits.
+
 ## `generate_image`
 
 ```text
@@ -42,7 +63,8 @@ images  optional storage paths of up to 4 images to edit or use as references
   scratch. With them it goes to `images/edits` as a multipart form (`image`,
   or `image[]` for several), the way the OpenAI API takes edits. A provider
   without that endpoint answers with an error saying so; the assistant does not
-  fall back to drawing from scratch.
+  fall back to drawing from scratch. An agent gets the images as files and
+  edits the first one.
 - Paths are read from temporary storage, else from saved storage, so a photo
   the user attached in Telegram or an image generated earlier can be edited by
   a chat model that cannot see images itself.

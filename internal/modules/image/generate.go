@@ -11,11 +11,14 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/Suren878/matrixclaw/internal/core"
+	"github.com/Suren878/matrixclaw/internal/externalagents"
 	"github.com/Suren878/matrixclaw/internal/ids"
 	"github.com/Suren878/matrixclaw/internal/textutil"
 	"github.com/Suren878/matrixclaw/internal/tools"
@@ -80,7 +83,7 @@ func (t *generateTool) Preview(_ context.Context, call tools.Call) (tools.Approv
 		action = fmt.Sprintf("Edit %d image(s)", len(input.Images))
 	}
 	return tools.ApprovalRequest{
-		Description: fmt.Sprintf("%s with %s on %s.", action, endpoint.model, endpoint.providerName),
+		Description: fmt.Sprintf("%s with %s.", action, endpoint.label()),
 		Params:      input,
 	}, nil
 }
@@ -99,9 +102,12 @@ func (t *generateTool) Execute(ctx context.Context, call tools.Call) (tools.Resu
 		return tools.Result{Content: err.Error(), Status: tools.ResultStatusError}, nil
 	}
 	var data []byte
-	if len(images) > 0 {
+	switch {
+	case endpoint.agent != nil:
+		data, err = drawWithAgent(ctx, endpoint, input, images)
+	case len(images) > 0:
 		data, err = edit(ctx, endpoint, input, images)
-	} else {
+	default:
 		data, err = generate(ctx, endpoint, input)
 	}
 	if err != nil {
@@ -117,7 +123,7 @@ func (t *generateTool) Execute(ctx context.Context, call tools.Call) (tools.Resu
 		return tools.Result{}, fmt.Errorf("save generated image: %w", err)
 	}
 	content := fmt.Sprintf("Image generated (%d KB) and saved to temporary storage at %s.", entry.Size/1024, entry.Path)
-	metadata := map[string]any{"path": entry.Path, "temporary": true, "mime_type": mimeType, "size": entry.Size, "model": endpoint.model}
+	metadata := map[string]any{"path": entry.Path, "temporary": true, "mime_type": mimeType, "size": entry.Size, "model": textutil.FirstNonEmpty(endpoint.model, endpoint.providerID)}
 	if client := strings.TrimSpace(call.Client); strings.EqualFold(client, "telegram") && strings.TrimSpace(call.ExternalKey) != "" {
 		delivery, err := t.deliver(ctx, call, entry.Path, mimeType, entry.Size)
 		if err != nil {
@@ -247,6 +253,31 @@ func edit(ctx context.Context, endpoint endpoint, input generateInput, images []
 		return nil, fmt.Errorf("%s does not edit images: it has no %s/images/edits endpoint", endpoint.providerName, endpoint.base)
 	}
 	return data, err
+}
+
+// drawWithAgent hands the call to an external agent, which takes the images
+// it edits as files.
+func drawWithAgent(ctx context.Context, endpoint endpoint, input generateInput, images []inputImage) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	dir, err := os.MkdirTemp("", "matrixclaw-image-input-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	paths := make([]string, 0, len(images))
+	for i, image := range images {
+		file := filepath.Join(dir, fmt.Sprintf("%d-%s", i+1, image.name))
+		if err := os.WriteFile(file, image.data, 0o600); err != nil {
+			return nil, err
+		}
+		paths = append(paths, file)
+	}
+	return endpoint.agent.GenerateImage(ctx, externalagents.ImageRequest{
+		Prompt: input.Prompt,
+		Size:   textutil.FirstNonEmpty(input.Size, endpoint.size),
+		Images: paths,
+	})
 }
 
 var errNoEndpoint = errors.New("endpoint not found")

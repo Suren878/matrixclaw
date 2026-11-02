@@ -1,5 +1,6 @@
 // Package image is the module that generates images through a configured
-// provider's OpenAI-compatible images endpoint.
+// provider's OpenAI-compatible images endpoint, or through an external agent
+// that draws with its own tools.
 package image
 
 import (
@@ -10,11 +11,13 @@ import (
 	"sync/atomic"
 
 	"github.com/Suren878/matrixclaw/internal/core"
+	"github.com/Suren878/matrixclaw/internal/externalagents"
 	"github.com/Suren878/matrixclaw/internal/modules"
 	localstorage "github.com/Suren878/matrixclaw/internal/modules/storage"
 	"github.com/Suren878/matrixclaw/internal/providers"
 	"github.com/Suren878/matrixclaw/internal/providers/discovery"
 	"github.com/Suren878/matrixclaw/internal/setup"
+	"github.com/Suren878/matrixclaw/internal/textutil"
 	"github.com/Suren878/matrixclaw/internal/tools"
 )
 
@@ -30,6 +33,15 @@ type deliveryCreator interface {
 	CreateClientDelivery(ctx context.Context, delivery core.ClientDelivery) (core.ClientDelivery, error)
 }
 
+// agentSource finds the external agents; those that are ImageGenerators draw.
+type agentSource interface {
+	ExternalAgents(ctx context.Context) []core.ExternalAgentDescriptor
+	ExternalAgent(id string) (externalagents.RuntimeAgent, bool)
+}
+
+// agentPrefix marks a provider setting that names an external agent.
+const agentPrefix = "agent:"
+
 type state struct {
 	image     setup.ImageConfig
 	providers []setup.ProviderConfig
@@ -39,10 +51,11 @@ type Module struct {
 	state      atomic.Pointer[state]
 	store      imageStore
 	deliveries deliveryCreator
+	agents     agentSource
 }
 
-func New(store imageStore, deliveries deliveryCreator) *Module {
-	m := &Module{store: store, deliveries: deliveries}
+func New(store imageStore, deliveries deliveryCreator, agents agentSource) *Module {
+	m := &Module{store: store, deliveries: deliveries, agents: agents}
 	m.state.Store(&state{})
 	return m
 }
@@ -74,19 +87,29 @@ func (m *Module) Status(context.Context) modules.Status {
 		status.State, status.Detail = "Not ready", err.Error()
 		return status
 	}
-	status.Ready, status.State = true, endpoint.providerName+" · "+endpoint.model
-	status.Facts = []modules.Fact{
-		{Key: "provider", Label: "Provider", Value: endpoint.providerID},
-		{Key: "model", Label: "Model", Value: endpoint.model},
+	status.Ready, status.State = true, endpoint.providerName+" · "+textutil.FirstNonEmpty(endpoint.model, "external agent")
+	status.Facts = []modules.Fact{{Key: "provider", Label: "Provider", Value: endpoint.providerID}}
+	if endpoint.model != "" {
+		status.Facts = append(status.Facts, modules.Fact{Key: "model", Label: "Model", Value: endpoint.model})
 	}
 	return status
 }
 
 // endpoint is where the module sends requests now; an error says what is
-// missing while the module is on.
+// missing while the module is on. With agent set, the agent draws and only
+// providerID, providerName and size apply.
 type endpoint struct {
 	providerID, providerName  string
 	base, apiKey, model, size string
+	agent                     externalagents.ImageGenerator
+}
+
+// label names what makes the images, as approvals show it.
+func (e endpoint) label() string {
+	if e.agent != nil {
+		return e.providerName + " (external agent)"
+	}
+	return e.model + " on " + e.providerName
 }
 
 func (m *Module) endpoint() (endpoint, error) {
@@ -94,6 +117,18 @@ func (m *Module) endpoint() (endpoint, error) {
 	cfg := current.image
 	if !cfg.Enabled {
 		return endpoint{}, fmt.Errorf("image generation is off")
+	}
+	if id, ok := strings.CutPrefix(cfg.Provider, agentPrefix); ok {
+		agent, err := m.imageAgent(id)
+		if err != nil {
+			return endpoint{}, err
+		}
+		return endpoint{
+			providerID:   cfg.Provider,
+			providerName: agent.DisplayName(),
+			size:         strings.TrimSpace(cfg.Size),
+			agent:        agent.(externalagents.ImageGenerator),
+		}, nil
 	}
 	provider, ok := findProvider(current.providers, cfg.Provider)
 	if !ok {
@@ -117,6 +152,39 @@ func (m *Module) endpoint() (endpoint, error) {
 		model:        strings.TrimSpace(cfg.Model),
 		size:         strings.TrimSpace(cfg.Size),
 	}, nil
+}
+
+// imageAgent is the external agent id when it draws and is installed and on.
+func (m *Module) imageAgent(id string) (externalagents.RuntimeAgent, error) {
+	var agent externalagents.RuntimeAgent
+	ok := false
+	if m.agents != nil {
+		agent, ok = m.agents.ExternalAgent(id)
+	}
+	if !ok {
+		return nil, fmt.Errorf("external agent %s is not known", id)
+	}
+	if _, draws := agent.(externalagents.ImageGenerator); !draws {
+		return nil, fmt.Errorf("%s does not generate images", agent.DisplayName())
+	}
+	if !agent.Available(context.Background()).Enabled {
+		return nil, fmt.Errorf("%s is not installed or is off in /modules agents", agent.DisplayName())
+	}
+	return agent, nil
+}
+
+// drawingAgents are the installed, enabled external agents that draw.
+func (m *Module) drawingAgents(ctx context.Context) []core.ExternalAgentDescriptor {
+	if m.agents == nil {
+		return nil
+	}
+	var drawing []core.ExternalAgentDescriptor
+	for _, descriptor := range m.agents.ExternalAgents(ctx) {
+		if _, err := m.imageAgent(descriptor.ID); err == nil {
+			drawing = append(drawing, descriptor)
+		}
+	}
+	return drawing
 }
 
 func findProvider(configured []setup.ProviderConfig, id string) (setup.ProviderConfig, bool) {
@@ -160,12 +228,22 @@ func (m *Module) Settings(ctx context.Context) []modules.Item {
 			}
 		}
 	}
-	return []modules.Item{
+	for _, agent := range m.drawingAgents(ctx) {
+		value, label := agentPrefix+agent.ID, agent.DisplayName+" (external agent)"
+		provider.Options = append(provider.Options, modules.Option{Value: value, Label: label})
+		if value == cfg.Provider {
+			provider.Display = label
+		}
+	}
+	items := []modules.Item{
 		{Key: "enabled", Kind: modules.ItemToggle, Label: "Enabled", Value: modules.OnOff(cfg.Enabled)},
 		provider,
-		m.modelItem(ctx, current),
-		{Key: "size", Kind: modules.ItemText, Label: "Size", Value: cfg.Size, Display: displayOr(cfg.Size, "Provider default"), Hint: "1024x1024"},
 	}
+	// An agent draws with its own image model.
+	if !strings.HasPrefix(cfg.Provider, agentPrefix) {
+		items = append(items, m.modelItem(ctx, current))
+	}
+	return append(items, modules.Item{Key: "size", Kind: modules.ItemText, Label: "Size", Value: cfg.Size, Display: displayOr(cfg.Size, "Provider default"), Hint: "1024x1024"})
 }
 
 // modelItem picks from the provider's model list, or takes a typed name
@@ -208,11 +286,22 @@ func (m *Module) Change(_ context.Context, path []string, value string) (modules
 		if on && current.Provider == "" {
 			return modules.Change{Open: []string{"provider"}, Message: "Pick a provider first."}, nil
 		}
-		if on && current.Model == "" {
+		if on && current.Model == "" && !strings.HasPrefix(current.Provider, agentPrefix) {
 			return modules.Change{Open: []string{"model"}, Message: "Pick a model first."}, nil
 		}
 		return modules.Change{Config: func(c *setup.Config) error { c.Modules.Image.Enabled = on; return nil }}, nil
 	case "provider":
+		if id, ok := strings.CutPrefix(value, agentPrefix); ok {
+			agent, err := m.imageAgent(id)
+			if err != nil {
+				return modules.Change{}, fmt.Errorf("%w: %w", modules.ErrInvalidSetting, err)
+			}
+			value = agentPrefix + agent.ID()
+			return modules.Change{Config: func(c *setup.Config) error {
+				c.Modules.Image.Provider, c.Modules.Image.Model = value, ""
+				return nil
+			}}, nil
+		}
 		provider, ok := findProvider(m.state.Load().providers, value)
 		if !ok {
 			return modules.Change{}, fmt.Errorf("%w: unknown provider %q", modules.ErrInvalidSetting, value)

@@ -278,7 +278,8 @@ type WebSearchConfig struct {
 }
 
 // ImageConfig picks the configured provider and model that generate images;
-// the provider's key and base URL are used as they are.
+// the provider's key and base URL are used as they are. Provider
+// "agent:<id>" is an external agent that draws with its own image model.
 type ImageConfig struct {
 	Enabled  bool   `json:"enabled,omitempty"`
 	Provider string `json:"provider,omitempty"`

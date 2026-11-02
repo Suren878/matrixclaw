@@ -34,6 +34,15 @@ func (c *Core) ExternalAgents(ctx context.Context) []ExternalAgentDescriptor {
 	return out
 }
 
+// ExternalAgent is the runtime of an agent, found by id or alias.
+func (c *Core) ExternalAgent(id string) (externalagents.RuntimeAgent, bool) {
+	registry := c.externalAgentRegistry()
+	if registry == nil {
+		return nil, false
+	}
+	return registry.Get(id)
+}
+
 func (c *Core) ResolveExternalAgentID(id string) (string, bool) {
 	registry := c.externalAgentRegistry()
 	if registry == nil {

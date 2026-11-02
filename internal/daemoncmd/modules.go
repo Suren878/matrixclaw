@@ -76,7 +76,7 @@ func buildModules(deps moduleDeps) (daemonModules, error) {
 		modules.Static("delivery", "File delivery", deliverymodule.NewSendFileTool(deps.storage.Store(), app)),
 		modules.Static("geo", "Maps", geo.NewOSMGeoExecutors(deps.geo)...),
 		webmodule.New(),
-		imagemodule.New(deps.storage.Store(), app),
+		imagemodule.New(deps.storage.Store(), app, app),
 		tts,
 		stt,
 		deps.realtime,
