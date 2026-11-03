@@ -9,10 +9,31 @@
   Image generation; it edits attached photos too. Claude Code does not draw
   and is not offered.
 
-- **Telegram video.** A video, video note or GIF (up to 20 MB, the Bot API
-  download limit) is saved to temporary storage under `telegram/videos/` and
-  sent to the session with its caption and a note naming the file. Before,
-  the bot ignored it without a word.
+- **Files reach the assistant.** A document sent in Telegram (PDF, Word,
+  Excel, text, zip, ...) goes to the session with its caption as a file
+  attachment. Before, the bot only replied "Temporary file saved" and the
+  model never saw the file or the caption. Videos, video notes and GIFs go
+  the same way under `telegram/videos/`; before, the bot ignored them.
+- **`storage_read` reads attachments and documents.** It finds temporary
+  files, where every attachment lies, and returns the text of PDF, Word,
+  Excel, PowerPoint and OpenDocument files, the file list of a zip, and text
+  in Windows-1251. Before, it found only stored files and returned binary
+  files as garbage.
+- **Telegram albums, replies, stickers.** Photos and files sent together go
+  as one message with the caption, not one run each. A reply to a photo or
+  file attaches it again. A still sticker is shown as a picture.
+- **Pictures the model can take.** BMP and TIFF are converted; a picture over
+  4 MB or 4096 px is scaled down to 2560 px for the model and kept whole as a
+  file. HEIC, SVG and other formats go as files instead of "I can't open".
+  An image too large for the model is noted instead of failing the run.
+- **External agents get attachments.** Claude Code and Codex sessions get
+  the message's photos and files by local path; Codex is also shown the
+  pictures. Before, they got the text only.
+- **Cyrillic file names from macOS.** Storage paths are kept in Unicode NFC,
+  so a name with `й` sent decomposed is found when the model types it back.
+- Telegram: a picture Telegram refuses as a photo is sent as a document.
+- Telegram: files over the Bot API's 20 MB download limit get a reply saying
+  so.
 - **Model lists.** A session's model list gives the provider 8 s, under the
   10 s clients wait. The provider is asked every time; only when it is slow or
   down does the picker show its last listing, marked "showing the list from

@@ -90,14 +90,71 @@ func (w *Worker) pollOnce(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, update := range updates {
-		w.offset.Store(update.UpdateID + 1)
-		if err := w.handleUpdate(ctx, update); err != nil {
+	updates = w.withRestOfAlbum(ctx, updates)
+	handled := make([]bool, len(updates))
+	for i, update := range updates {
+		w.offset.Store(max(w.offset.Load(), update.UpdateID+1))
+		if handled[i] {
+			continue
+		}
+		var err error
+		if album := albumAt(updates, i); len(album) > 1 {
+			messages := make([]*Message, 0, len(album))
+			for _, j := range album {
+				handled[j] = true
+				messages = append(messages, updates[j].Message)
+			}
+			err = w.handleAlbum(ctx, messages)
+		} else {
+			err = w.handleUpdate(ctx, update)
+		}
+		if err != nil {
 			log.Printf("telegram: update %d failed: %v", update.UpdateID, err)
 			_ = w.sendTextForUpdate(ctx, update, "Internal error while processing the request.")
 		}
 	}
 	return nil
+}
+
+// albumPollTimeout is how long to wait for the rest of an album whose first
+// messages ended a batch.
+const albumPollTimeout = time.Second
+
+// withRestOfAlbum adds the updates still coming when the batch ends with
+// part of an album, so the album is handled as one message.
+func (w *Worker) withRestOfAlbum(ctx context.Context, updates []Update) []Update {
+	for range 3 {
+		if len(updates) == 0 || updates[len(updates)-1].Message == nil || updates[len(updates)-1].Message.MediaGroupID == "" {
+			return updates
+		}
+		more, err := w.api.GetUpdates(ctx, GetUpdatesRequest{
+			Offset:         updates[len(updates)-1].UpdateID + 1,
+			Limit:          pollLimit,
+			TimeoutSeconds: int(albumPollTimeout / time.Second),
+			AllowedUpdates: telegramAllowedUpdates(),
+		})
+		if err != nil || len(more) == 0 {
+			return updates
+		}
+		updates = append(updates, more...)
+	}
+	return updates
+}
+
+// albumAt is the indexes of the updates from i on that carry the album of
+// the message at i, in order; nothing when it is no album.
+func albumAt(updates []Update, i int) []int {
+	first := updates[i].Message
+	if first == nil || first.MediaGroupID == "" {
+		return nil
+	}
+	var album []int
+	for j := i; j < len(updates); j++ {
+		if m := updates[j].Message; m != nil && m.MediaGroupID == first.MediaGroupID && m.Chat.ID == first.Chat.ID {
+			album = append(album, j)
+		}
+	}
+	return album
 }
 
 func (w *Worker) handleUpdate(ctx context.Context, update Update) error {

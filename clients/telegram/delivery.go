@@ -3,8 +3,10 @@ package telegram
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"path/filepath"
 	"strings"
 
@@ -327,7 +329,14 @@ func (w *Worker) sendDeliveryFile(ctx context.Context, chatID int64, payload cor
 		log.Printf("telegram: %s indicator failed: %v", action, err)
 	}
 	if photo {
-		return w.api.SendPhoto(ctx, SendPhotoRequest{ChatID: chatID, Photo: content, FileName: fileName, Caption: telegramDocumentCaption(payload.Caption), MIMEType: mimeType})
+		sent, err := w.api.SendPhoto(ctx, SendPhotoRequest{ChatID: chatID, Photo: content, FileName: fileName, Caption: telegramDocumentCaption(payload.Caption), MIMEType: mimeType})
+		// Telegram refuses some pictures as photos (PHOTO_INVALID_DIMENSIONS,
+		// IMAGE_PROCESS_FAILED); they still go as a file.
+		var apiErr *APIError
+		if !errors.As(err, &apiErr) || apiErr.ErrorCode != http.StatusBadRequest {
+			return sent, err
+		}
+		log.Printf("telegram: photo refused, sending it as a document: %v", err)
 	}
 	return w.api.SendDocument(ctx, SendDocumentRequest{ChatID: chatID, Document: content, FileName: fileName, Caption: telegramDocumentCaption(payload.Caption), MIMEType: mimeType})
 }

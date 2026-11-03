@@ -131,10 +131,17 @@ mode supports text answers only.
 
 | You send | What happens |
 |---|---|
-| Photo or image (JPEG, PNG, GIF, WebP; up to 8 MB) | Saved to temporary Storage and sent to the session with your caption ("Describe this image." without one). With the image module on, a caption such as "make it a watercolor" edits it. |
-| Video, video note or GIF (up to 20 MB, Telegram's download limit for bots) | Saved to temporary Storage under `telegram/videos/` and sent to the session with your caption and a note naming the file. Chat models cannot watch it, but tools that take a storage path can use it. |
-| Other file (up to 25 MB) | Saved to temporary Storage under `telegram/files/`; the bot replies with the path. Keep or delete it from `/modules → Storage → Temporary Files`. |
-| Voice message or audio (up to 25 MB) | Transcribed by the STT module; the bot replies `Transcribed: <text>` and sends the text to the session. |
+| Photo or picture (JPEG, PNG, GIF, WebP, BMP, TIFF) | Saved to temporary Storage under `telegram/images/` and sent to the session with your caption ("Describe this image." without one). BMP and TIFF are converted, and a picture over 4 MB or 4096 px a side is scaled down to 2560 px; the original goes along as a file under `telegram/files/`. With the image module on, a caption such as "make it a watercolor" edits it. |
+| Other picture (HEIC, SVG, ...) | Sent to the session as a file under `telegram/files/`, for tools to handle. |
+| Document (PDF, Word, Excel, text, zip, ...) | Saved to temporary Storage under `telegram/files/` and sent to the session with your caption. The model reads it with `storage_read`. |
+| Video, video note or GIF | Saved under `telegram/videos/` and sent to the session as a file with your caption. Chat models cannot watch it, but tools that take a storage path can use it. |
+| Sticker | A still sticker is shown as a picture, with its emoji; an animated one is sent as its emoji. |
+| Several photos or files at once (an album) | One message with all of them and the caption. |
+| A reply to a photo or file | Your text goes with that photo or file again, so "make it blue" in reply to a picture edits that picture. |
+| Voice message or audio | Transcribed by the STT module; the bot replies `Transcribed: <text>` and sends the text to the session. |
+
+Telegram lets bots download files up to 20 MB; a larger one gets a reply
+saying so.
 | Location | Sent as a prompt with the coordinates and the street address from OpenStreetMap. |
 
 A message that asks for something "nearby" or "near me" (also in Russian) gets
@@ -143,7 +150,8 @@ location shared in the last 30 minutes, the bot asks you to share one first.
 
 The assistant can send storage files back as documents with the `send_file`
 tool (up to 50 MB). Images from `generate_image` arrive as photos (as a
-document above Telegram's 10 MB photo limit). Speech from `/tts` or the `text_to_speech` tool is sent as
+document above Telegram's 10 MB photo limit, or when Telegram refuses the
+picture as a photo). Speech from `/tts` or the `text_to_speech` tool is sent as
 audio and a copy is saved to Storage under `telegram/audio/`.
 
 See [Storage](STORAGE.md) for storage paths and cleanup,

@@ -26,6 +26,8 @@ type Message struct {
 	Video              *Video                `json:"video,omitempty"`
 	VideoNote          *Video                `json:"video_note,omitempty"`
 	Animation          *Video                `json:"animation,omitempty"`
+	Sticker            *Sticker              `json:"sticker,omitempty"`
+	MediaGroupID       string                `json:"media_group_id,omitempty"`
 	Location           *Location             `json:"location,omitempty"`
 	ReplyToMessage     *Message              `json:"reply_to_message,omitempty"`
 	ReplyMarkup        *InlineKeyboardMarkup `json:"reply_markup,omitempty"`
@@ -68,6 +70,14 @@ type Video struct {
 	MIMEType string `json:"mime_type,omitempty"`
 	FileSize int64  `json:"file_size,omitempty"`
 	Duration int    `json:"duration,omitempty"`
+}
+
+type Sticker struct {
+	FileID     string `json:"file_id"`
+	Emoji      string `json:"emoji,omitempty"`
+	IsAnimated bool   `json:"is_animated,omitempty"`
+	IsVideo    bool   `json:"is_video,omitempty"`
+	FileSize   int64  `json:"file_size,omitempty"`
 }
 
 type Location struct {

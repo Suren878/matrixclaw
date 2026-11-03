@@ -139,7 +139,7 @@ func (c *Client) DownloadFile(ctx context.Context, filePath string) ([]byte, err
 	defer func() { _ = response.Body.Close() }()
 	// Telegram's metadata can be absent or stale, so enforce the storage limit
 	// while reading as a final guard against an unexpectedly large response.
-	content, err := io.ReadAll(io.LimitReader(response.Body, maxTelegramStorageUploadBytes+1))
+	content, err := io.ReadAll(io.LimitReader(response.Body, maxTelegramDownloadBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("telegram: read file download response: %w", err)
 	}

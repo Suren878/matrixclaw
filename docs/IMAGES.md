@@ -82,7 +82,9 @@ images  optional storage paths of up to 4 images to edit or use as references
 ## Photos you send
 
 A photo sent in Telegram is saved to temporary storage under
-`telegram/images/` and attached to your message.
+`telegram/images/` and attached to your message. Replying to an earlier photo,
+the assistant's own pictures included, attaches it again, so a reply "make it
+blue" edits that picture.
 
 - A chat model with image input sees the photo itself.
 - A model without image input does not see it, but its message names the

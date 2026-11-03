@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"mime"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -13,15 +14,12 @@ import (
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/daemonclient"
 	voicemodule "github.com/Suren878/matrixclaw/internal/modules/voice"
-	"github.com/Suren878/matrixclaw/internal/providers"
 	"github.com/Suren878/matrixclaw/internal/textutil"
 	"github.com/Suren878/matrixclaw/internal/transcript"
 )
 
+// maxTelegramAudioBytes caps speech the bot sends.
 const maxTelegramAudioBytes int64 = 25 << 20
-
-// maxTelegramVideoBytes is the largest file the Bot API lets a bot download.
-const maxTelegramVideoBytes int64 = 20 << 20
 
 func (w *Worker) handleTextMessage(ctx context.Context, message *Message) error {
 	if message == nil || !w.allowMessage(message) {
@@ -30,20 +28,11 @@ func (w *Worker) handleTextMessage(ctx context.Context, message *Message) error 
 	if w.markMessageSeen(message) {
 		return nil
 	}
-	if len(message.Photo) > 0 {
-		return w.handlePhotoMessage(ctx, message)
-	}
-	if video, kind := messageVideo(message); video != nil {
-		return w.handleVideoMessage(ctx, message, *video, kind)
+	if attachments := messageAttachments(message); len(attachments) > 0 {
+		return w.sendAttachmentsMessage(ctx, targetFromMessage(message), message.Caption, attachments)
 	}
 	if message.Document != nil {
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(message.Document.MIMEType)), "image/") {
-			return w.handleDocumentImageMessage(ctx, message)
-		}
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(message.Document.MIMEType)), "audio/") {
-			return w.handleDocumentAudioMessage(ctx, message)
-		}
-		return w.handleDocumentMessage(ctx, message)
+		return w.handleDocumentAudioMessage(ctx, message)
 	}
 	if message.Voice != nil {
 		return w.handleVoiceMessage(ctx, message)
@@ -88,6 +77,10 @@ func (w *Worker) handleTextMessage(ctx context.Context, message *Message) error 
 			return w.sendUserMessage(ctx, target, w.telegramTextWithLocationContext(ctx, text, location, true))
 		}
 		return w.requestTelegramLocation(ctx, target, text)
+	}
+	// A reply to a photo or a file asks about it: the agent gets it again.
+	if attachments := messageAttachments(message.ReplyToMessage); len(attachments) > 0 {
+		return w.sendAttachmentsMessage(ctx, target, text, attachments)
 	}
 	return w.sendUserMessage(ctx, target, text)
 }
@@ -141,142 +134,6 @@ func (w *Worker) handleTextToSpeechCommand(ctx context.Context, target chatTarge
 	return true, w.sendSpeech(ctx, target, args)
 }
 
-func (w *Worker) handlePhotoMessage(ctx context.Context, message *Message) error {
-	target := targetFromMessage(message)
-	photo := largestPhoto(message.Photo)
-	upload, err := w.downloadTelegramUpload(ctx, target, telegramUploadRequest{
-		fileID:               photo.FileID,
-		fileSize:             photo.FileSize,
-		maxBytes:             maxTelegramImageBytes,
-		tooLargeFormat:       "Image is too large: %d bytes",
-		lookupFailedFormat:   "Telegram image lookup failed: %v",
-		downloadFailedFormat: "Telegram image download failed: %v",
-		inferMIMEFromPath:    true,
-		fallbackMIME:         "image/jpeg",
-	})
-	if upload == nil || err != nil {
-		return err
-	}
-	return w.sendImageMessage(ctx, target, strings.TrimSpace(message.Caption), upload.content, upload.name, upload.mimeType)
-}
-
-func (w *Worker) handleDocumentImageMessage(ctx context.Context, message *Message) error {
-	target := targetFromMessage(message)
-	doc := message.Document
-	if doc == nil {
-		return nil
-	}
-	if !providers.IsSupportedImageMIMEType(doc.MIMEType) {
-		return w.handleStoredDocumentMessage(ctx, message, true)
-	}
-	upload, err := w.downloadTelegramUpload(ctx, target, telegramUploadRequest{
-		fileID:               doc.FileID,
-		fileSize:             doc.FileSize,
-		fileName:             doc.FileName,
-		mimeType:             doc.MIMEType,
-		maxBytes:             maxTelegramImageBytes,
-		tooLargeFormat:       "Image is too large: %d bytes",
-		lookupFailedFormat:   "Telegram image lookup failed: %v",
-		downloadFailedFormat: "Telegram image download failed: %v",
-	})
-	if upload == nil || err != nil {
-		return err
-	}
-	return w.sendImageMessage(ctx, target, strings.TrimSpace(message.Caption), upload.content, upload.name, upload.mimeType)
-}
-
-func (w *Worker) handleDocumentMessage(ctx context.Context, message *Message) error {
-	return w.handleStoredDocumentMessage(ctx, message, false)
-}
-
-func (w *Worker) handleStoredDocumentMessage(ctx context.Context, message *Message, unsupportedImage bool) error {
-	target := targetFromMessage(message)
-	doc := message.Document
-	if doc == nil {
-		return nil
-	}
-	upload, err := w.downloadTelegramUpload(ctx, target, telegramUploadRequest{
-		fileID:               doc.FileID,
-		fileSize:             doc.FileSize,
-		fileName:             doc.FileName,
-		mimeType:             doc.MIMEType,
-		maxBytes:             maxTelegramStorageUploadBytes,
-		tooLargeFormat:       "File is too large for storage upload: %d bytes",
-		lookupFailedFormat:   "Telegram file lookup failed: %v",
-		downloadFailedFormat: "Telegram file download failed: %v",
-	})
-	if upload == nil || err != nil {
-		return err
-	}
-	tempPath := fmt.Sprintf("telegram/files/chat%d-%d-%s", target.chatID, time.Now().UnixNano(), safeStorageFileName(upload.name))
-	entry, err := w.saveTemporaryTelegramUpload(ctx, target, tempPath, upload, []string{"telegram", "temporary"})
-	if entry == nil || err != nil {
-		return err
-	}
-	notice := fmt.Sprintf("Temporary file saved: %s\nUse /modules -> Storage -> Temporary Files to save it permanently or delete it.", entry.Path)
-	if unsupportedImage {
-		name := strings.TrimSpace(doc.FileName)
-		if name == "" {
-			name = "this file"
-		}
-		mimeType := strings.TrimSpace(doc.MIMEType)
-		if mimeType == "" {
-			mimeType = "unknown image format"
-		}
-		notice = fmt.Sprintf("I can't open %s as an image (%s). Supported image formats: JPEG, PNG, GIF, and WebP.\n%s", name, mimeType, notice)
-	}
-	return w.sendText(ctx, target, notice)
-}
-
-// messageVideo is the video a message carries and what to call it. A GIF also
-// comes with a duplicate document, so videos are looked at before documents.
-func messageVideo(message *Message) (*Video, string) {
-	switch {
-	case message.Animation != nil:
-		return message.Animation, "GIF animation"
-	case message.VideoNote != nil:
-		return message.VideoNote, "Video note"
-	case message.Video != nil:
-		return message.Video, "Video"
-	case message.Document != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(message.Document.MIMEType)), "video/"):
-		doc := message.Document
-		return &Video{FileID: doc.FileID, FileName: doc.FileName, MIMEType: doc.MIMEType, FileSize: doc.FileSize}, "Video"
-	}
-	return nil, ""
-}
-
-// handleVideoMessage saves the video to temporary storage and sends the caption
-// to the agent with a note naming the file, since chat models cannot watch it.
-func (w *Worker) handleVideoMessage(ctx context.Context, message *Message, video Video, kind string) error {
-	target := targetFromMessage(message)
-	upload, err := w.downloadTelegramUpload(ctx, target, telegramUploadRequest{
-		fileID:               video.FileID,
-		fileSize:             video.FileSize,
-		fileName:             video.FileName,
-		mimeType:             video.MIMEType,
-		maxBytes:             maxTelegramVideoBytes,
-		tooLargeFormat:       "Video is too large: %d bytes. Telegram lets bots download files up to 20 MB.",
-		lookupFailedFormat:   "Telegram video lookup failed: %v",
-		downloadFailedFormat: "Telegram video download failed: %v",
-		inferMIMEFromPath:    video.MIMEType == "",
-		fallbackMIME:         "video/mp4",
-	})
-	if upload == nil || err != nil {
-		return err
-	}
-	tempPath := fmt.Sprintf("telegram/videos/chat%d-%d-%s", target.chatID, time.Now().UnixNano(), safeStorageFileName(upload.name))
-	entry, err := w.saveTemporaryTelegramUpload(ctx, target, tempPath, upload, []string{"telegram", "temporary", "video"})
-	if entry == nil || err != nil {
-		return err
-	}
-	details := fmt.Sprintf("%s, %d bytes", entry.MIMEType, entry.Size)
-	if video.Duration > 0 {
-		details += fmt.Sprintf(", %d s", video.Duration)
-	}
-	note := fmt.Sprintf("%s attached: %s (%s), saved in temporary storage. You cannot watch it, but tools that take a storage path can use it.", kind, entry.Path, details)
-	return w.sendUserMessage(ctx, target, strings.TrimSpace(strings.TrimSpace(message.Caption)+"\n\n"+note))
-}
-
 func (w *Worker) handleVoiceMessage(ctx context.Context, message *Message) error {
 	if message == nil || message.Voice == nil {
 		return nil
@@ -285,8 +142,8 @@ func (w *Worker) handleVoiceMessage(ctx context.Context, message *Message) error
 	return w.handleTelegramAudioUpload(ctx, message, telegramUploadRequest{
 		fileID:               voice.FileID,
 		fileSize:             voice.FileSize,
-		maxBytes:             maxTelegramAudioBytes,
-		tooLargeFormat:       "Voice message is too large: %d bytes",
+		maxBytes:             maxTelegramDownloadBytes,
+		tooLargeFormat:       "Voice message is too large: %d bytes. Telegram lets bots download files up to 20 MB.",
 		lookupFailedFormat:   "Telegram voice lookup failed: %v",
 		downloadFailedFormat: "Telegram voice download failed: %v",
 		inferMIMEFromPath:    true,
@@ -304,8 +161,8 @@ func (w *Worker) handleAudioMessage(ctx context.Context, message *Message) error
 		fileSize:             audio.FileSize,
 		fileName:             audio.FileName,
 		mimeType:             audio.MIMEType,
-		maxBytes:             maxTelegramAudioBytes,
-		tooLargeFormat:       "Audio file is too large: %d bytes",
+		maxBytes:             maxTelegramDownloadBytes,
+		tooLargeFormat:       "Audio file is too large: %d bytes. Telegram lets bots download files up to 20 MB.",
 		lookupFailedFormat:   "Telegram audio lookup failed: %v",
 		downloadFailedFormat: "Telegram audio download failed: %v",
 		inferMIMEFromPath:    audio.MIMEType == "",
@@ -324,8 +181,8 @@ func (w *Worker) handleDocumentAudioMessage(ctx context.Context, message *Messag
 		fileSize:             doc.FileSize,
 		fileName:             doc.FileName,
 		mimeType:             doc.MIMEType,
-		maxBytes:             maxTelegramAudioBytes,
-		tooLargeFormat:       "Audio file is too large: %d bytes",
+		maxBytes:             maxTelegramDownloadBytes,
+		tooLargeFormat:       "Audio file is too large: %d bytes. Telegram lets bots download files up to 20 MB.",
 		lookupFailedFormat:   "Telegram audio lookup failed: %v",
 		downloadFailedFormat: "Telegram audio download failed: %v",
 	})
@@ -552,43 +409,6 @@ func (w *Worker) sendUserMessage(ctx context.Context, target chatTarget, text st
 	return w.sendUserMessageParts(ctx, target, text, nil)
 }
 
-func (w *Worker) sendImageMessage(ctx context.Context, target chatTarget, caption string, content []byte, name string, mimeType string) error {
-	if len(content) > maxTelegramImageBytes {
-		return w.sendText(ctx, target, fmt.Sprintf("Image is too large: %d bytes", len(content)))
-	}
-	if strings.TrimSpace(mimeType) == "" {
-		mimeType = "image/jpeg"
-	}
-	name = strings.TrimSpace(name)
-	if name == "" {
-		name = "image"
-	}
-	tempPath := fmt.Sprintf("telegram/images/chat%d-%d-%s", target.chatID, time.Now().UnixNano(), safeStorageFileName(name))
-	entry, err := w.saveTemporaryTelegramUpload(ctx, target, tempPath, &telegramUpload{
-		content:  content,
-		name:     name,
-		mimeType: mimeType,
-	}, []string{"telegram", "temporary", "image"})
-	if entry == nil || err != nil {
-		return err
-	}
-	text := strings.TrimSpace(caption)
-	if text == "" {
-		text = "Describe this image."
-	}
-	parts := []transcript.MessagePart{
-		{Kind: transcript.MessagePartKindText, Text: &transcript.TextPart{Text: text}},
-		{Kind: transcript.MessagePartKindImage, Image: &transcript.ImagePart{
-			MIMEType:    entry.MIMEType,
-			Name:        entry.Title,
-			StoragePath: entry.Path,
-			Temporary:   true,
-			Size:        entry.Size,
-		}},
-	}
-	return w.sendUserMessageParts(ctx, target, text, parts)
-}
-
 type telegramUploadRequest struct {
 	fileID               string
 	fileSize             int64
@@ -713,8 +533,11 @@ func largestPhoto(photos []PhotoSize) PhotoSize {
 	return best
 }
 
+// mimeTypeFromPath is the type of a file Telegram stores at path: a picture
+// by its extension, else fallback, else what the extension says.
 func mimeTypeFromPath(path string, fallback string) string {
-	switch strings.ToLower(filepath.Ext(path)) {
+	ext := strings.ToLower(filepath.Ext(path))
+	switch ext {
 	case ".png":
 		return "image/png"
 	case ".webp":
@@ -723,9 +546,14 @@ func mimeTypeFromPath(path string, fallback string) string {
 		return "image/gif"
 	case ".jpg", ".jpeg":
 		return "image/jpeg"
-	default:
+	}
+	if fallback != "" && fallback != "application/octet-stream" {
 		return fallback
 	}
+	if byExt, _, err := mime.ParseMediaType(mime.TypeByExtension(ext)); err == nil && byExt != "" {
+		return byExt
+	}
+	return fallback
 }
 
 func telegramLocationPrompt(location Location) string {

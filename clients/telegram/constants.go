@@ -30,8 +30,7 @@ const (
 	cbNoop            = "no:" // a row that only answers the tap
 	cbCancelRun       = "cr:"
 
-	restartProgressText   = "Architect is restarting..."
-	modelPickerPageSize   = 20
-	defaultParseMode      = "HTML"
-	maxTelegramImageBytes = 8 * 1024 * 1024
+	restartProgressText = "Architect is restarting..."
+	modelPickerPageSize = 20
+	defaultParseMode    = "HTML"
 )
