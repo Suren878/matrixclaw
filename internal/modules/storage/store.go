@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 const (
@@ -382,8 +384,10 @@ func (s *LocalStore) saveIndexLocked(index map[string]Entry) error {
 	return saveJSON(s.index, index)
 }
 
+// cleanStoragePath is raw as a storage path, in Unicode NFC: a name macOS
+// sends decomposed (й as и plus a breve) is found when a model types it back.
 func cleanStoragePath(raw string) (string, error) {
-	value := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
+	value := norm.NFC.String(strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/")))
 	value = strings.TrimPrefix(value, "/")
 	clean := path.Clean(value)
 	if clean == "." || clean == "" || clean == ".." || strings.HasPrefix(clean, "../") {

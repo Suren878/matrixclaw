@@ -116,8 +116,19 @@ through tools.
 
 Durable files with a relative path, title, MIME type, tags, size and
 timestamps. Manage them with `/modules storage` in the TUI or Telegram. Model
-tools: `storage_save`, `storage_list`, `storage_read` (text files),
+tools: `storage_save`, `storage_list`, `storage_read`,
 `storage_update_metadata`, and `storage_delete`, which asks for approval.
+
+`storage_read` takes a stored path or a temporary one (an attachment's
+`temp_path`, with or without `temporary/` in front) and returns text: text
+files as they are (UTF-8, UTF-16, or Windows-1251), PDF, Word (.docx), Excel
+(.xlsx), PowerPoint (.pptx) and OpenDocument files as their text, and a zip
+archive as its file list. A scanned PDF without a text layer is reported as
+such. For pictures, audio, video and other binary files it gives the file's
+local path for shell tools. `max_bytes` cuts the text.
+
+Paths are kept in Unicode NFC, so a name macOS sends decomposed (`й` as `и`
+and a breve) is found when it is typed back.
 
 ### Temporary files
 
@@ -137,14 +148,16 @@ path.
 
 Telegram files get a local storage path before the model sees them:
 
-- **Images** (photos and JPEG, PNG, GIF or WebP documents) are saved as
-  temporary files under `telegram/images/`, and the session receives an image
-  part that references that path. Other image formats, SVG included, are saved
-  under `telegram/files/` with a notice that they cannot be opened as images;
-  no run starts for them.
-- **Documents** are saved as temporary files under `telegram/files/`; the reply
-  names the path and points to `/modules storage` -> Temporary Files.
-- **Voice and audio** (up to 25 MB) go through the configured speech-to-text
+- **Images** (photos and JPEG, PNG, GIF or WebP documents, BMP and TIFF
+  converted) are saved as temporary files under `telegram/images/`, and the
+  session receives an image part that references that path. A picture scaled
+  down for the model keeps its original under `telegram/files/`. Other image
+  formats, SVG and HEIC included, go as files.
+- **Documents** are saved as temporary files under `telegram/files/`, videos
+  under `telegram/videos/`, still stickers under `telegram/stickers/`; the
+  session receives a file part with the path, which the model reads with
+  `storage_read`.
+- **Voice and audio** (up to 20 MB) go through the configured speech-to-text
   provider; the transcript is shown in Telegram and sent to the session as the
   user's message.
 - **Generated speech** (`/tts` and the TTS tool) is sent back as a voice

@@ -1,10 +1,12 @@
 package storage
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"strings"
 
 	"github.com/Suren878/matrixclaw/internal/tools"
@@ -15,7 +17,9 @@ type saveStore interface {
 }
 
 type readStore interface {
-	Read(rawPath string, maxBytes int64) (Entry, string, error)
+	ReadBytes(rawPath string, maxBytes int64) (Entry, []byte, error)
+	ReadTemporaryBytes(rawPath string) (TempEntry, []byte, error)
+	LocalPath(rawPath string, temporary bool) string
 }
 
 type listStore interface {
@@ -132,7 +136,7 @@ func (t *saveTool) Execute(_ context.Context, call tools.Call) (tools.Result, er
 func (t *readTool) Spec() tools.Spec {
 	return tools.Spec{
 		ID:          "storage_read",
-		Description: "Read a text file from matrixclaw local storage by relative storage path.",
+		Description: "Read a file from matrixclaw storage by its storage path: a saved file, or a temporary one such as an attachment's temp_path. Text comes as it is; PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx) and OpenDocument files come as their text, and a zip archive as its file list. Pictures, audio, video and other binary files are not read: the result gives their local path for shell tools.",
 		Effect:      tools.EffectReadOnly,
 		Namespace:   "module.storage",
 		Category:    tools.CategoryStorage,
@@ -140,7 +144,7 @@ func (t *readTool) Spec() tools.Spec {
   "type": "object",
   "properties": {
     "path": {"type": "string"},
-    "max_bytes": {"type": "integer", "minimum": 1}
+    "max_bytes": {"type": "integer", "minimum": 1, "description": "Return at most this many bytes of text"}
   },
   "required": ["path"],
   "additionalProperties": false
@@ -159,17 +163,66 @@ func (t *readTool) Execute(_ context.Context, call tools.Call) (tools.Result, er
 	if err := json.Unmarshal(call.Args, &input); err != nil {
 		return tools.Result{Content: "Invalid storage_read arguments.", Status: tools.ResultStatusError}, nil
 	}
-	entry, content, err := t.store.Read(input.Path, input.MaxBytes)
+	file, err := t.read(input.Path)
 	if err != nil {
 		return tools.Result{Content: fmt.Sprintf("Storage read failed: %s", err), Status: tools.ResultStatusError}, nil
 	}
-	body := strings.TrimRight(content, "\n")
+	name := file.entry.Path
+	if path.Ext(name) == "" {
+		name = file.entry.Title
+	}
+	text, format, err := DocumentText(name, file.entry.MIMEType, file.data)
+	if errors.Is(err, errNotText) {
+		return tools.Result{
+			Content:  fmt.Sprintf("%s is a binary file (%s, %d bytes) with no text to read. Its local path for shell tools: %s", file.entry.Path, cmp.Or(file.entry.MIMEType, "unknown type"), file.entry.Size, t.store.LocalPath(file.entry.Path, file.temporary)),
+			Metadata: file.entry,
+			Status:   tools.ResultStatusNeutral,
+		}, nil
+	}
+	if err != nil {
+		return tools.Result{Content: fmt.Sprintf("Storage read failed: %s: %s", file.entry.Path, err), Metadata: file.entry, Status: tools.ResultStatusError}, nil
+	}
+	if input.MaxBytes > 0 && int64(len(text)) > input.MaxBytes {
+		text = strings.ToValidUTF8(text[:input.MaxBytes], "") + fmt.Sprintf("\n[cut at %d of %d bytes]", input.MaxBytes, len(text))
+	}
+	attrs := fmt.Sprintf("path=%q", file.entry.Path)
+	if file.temporary {
+		attrs += " temporary=\"true\""
+	}
+	if format != "text" {
+		attrs += fmt.Sprintf(" read_as=%q", format)
+	}
 	return tools.Result{
-		Content:  fmt.Sprintf("<storage path=%q>\n%s\n</storage>", entry.Path, body),
-		Metadata: entry,
-		MIMEType: entry.MIMEType,
+		Content:  fmt.Sprintf("<storage %s>\n%s\n</storage>", attrs, strings.TrimRight(text, "\n")),
+		Metadata: file.entry,
+		MIMEType: file.entry.MIMEType,
 		Status:   tools.ResultStatusSuccess,
 	}, nil
+}
+
+type storedFile struct {
+	entry     Entry
+	data      []byte
+	temporary bool
+}
+
+// read finds path among the temporary files, attachments mostly, then among
+// the saved ones; a "temporary/" prefix names a temporary file.
+func (t *readTool) read(raw string) (storedFile, error) {
+	raw = strings.TrimSpace(raw)
+	trimmed, explicit := strings.CutPrefix(strings.TrimPrefix(raw, "/"), tempDirName+"/")
+	temp, data, err := t.store.ReadTemporaryBytes(trimmed)
+	if err == nil {
+		return storedFile{entry: Entry{Path: temp.Path, Title: temp.Title, Tags: temp.Tags, MIMEType: temp.MIMEType, Size: temp.Size, CreatedAt: temp.CreatedAt}, data: data, temporary: true}, nil
+	}
+	if explicit || !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrInvalidPath) {
+		return storedFile{}, err
+	}
+	entry, data, err := t.store.ReadBytes(raw, 0)
+	if err != nil {
+		return storedFile{}, err
+	}
+	return storedFile{entry: entry, data: data}, nil
 }
 
 func (t *listTool) Spec() tools.Spec {
