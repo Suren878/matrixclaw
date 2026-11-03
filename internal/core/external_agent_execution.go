@@ -1,10 +1,13 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -12,6 +15,7 @@ import (
 	"github.com/Suren878/matrixclaw/internal/events"
 	"github.com/Suren878/matrixclaw/internal/externalagents"
 	"github.com/Suren878/matrixclaw/internal/externalagents/reply"
+	"github.com/Suren878/matrixclaw/internal/providers"
 	"github.com/Suren878/matrixclaw/internal/transcript"
 )
 
@@ -62,7 +66,8 @@ func (c *Core) executeExternalAgentRun(ctx context.Context, runCtx context.Conte
 	if err != nil {
 		return c.failRun(ctx, run, err)
 	}
-	inputText := userMessage.Content
+	attachments, attachmentNotes := c.externalAttachmentFiles(userMessage)
+	inputText := userMessage.Content + attachmentNotes
 	if claimed.Recovering {
 		// The agent's own tools may have run; only it can say where it stopped.
 		messages, err := c.store.ListRunMessages(ctx, run.SessionID, run.ID)
@@ -72,13 +77,13 @@ func (c *Core) executeExternalAgentRun(ctx context.Context, runCtx context.Conte
 		if err != nil {
 			return c.failRun(ctx, run, err)
 		}
-		inputText = runRecoveryNotice + "\n\nContinue the existing task from where it stopped. Inspect the workspace before making further changes. Original task for reference:\n" + userMessage.Content
+		inputText = runRecoveryNotice + "\n\nContinue the existing task from where it stopped. Inspect the workspace before making further changes. Original task for reference:\n" + userMessage.Content + attachmentNotes
 	}
 	if strings.TrimSpace(externalSession.Model) == "" {
 		externalSession.Model = c.externalAgentDefaultModel(ctx, attachment.AgentID)
 		attachment.Model = externalSession.Model
 	}
-	events, err := runtime.Send(runCtx, externalSession, externalagents.Input{Text: inputText})
+	events, err := runtime.Send(runCtx, externalSession, externalagents.Input{Text: inputText, Attachments: attachments})
 	if err != nil {
 		if runCtx.Err() != nil {
 			return c.finishExternalRunAfterContextStopped(run, nil, false, runtime, externalSession)
@@ -275,4 +280,46 @@ func (c *Core) finishExternalRunAfterContextStopped(run Run, assistant *transcri
 		return nil
 	}
 	return c.sealInterruptedReply(ctx, assistant, assistantSaved)
+}
+
+// externalAttachmentFiles are the files of the message's images and file parts
+// on disk, for an agent that reads files itself, and the lines listing them.
+func (c *Core) externalAttachmentFiles(message transcript.Message) ([]externalagents.Attachment, string) {
+	paths, ok := c.attachments.(interface {
+		LocalPath(path string, temporary bool) string
+	})
+	var files []externalagents.Attachment
+	var lines []string
+	for _, part := range message.Parts {
+		var file externalagents.Attachment
+		var storagePath string
+		var temporary bool
+		switch {
+		case part.Image != nil && strings.TrimSpace(part.Image.StoragePath) != "":
+			storagePath, temporary = part.Image.StoragePath, part.Image.Temporary
+			file = externalagents.Attachment{Name: part.Image.Name, MIMEType: part.Image.MIMEType, Image: providers.IsSupportedImageMIMEType(part.Image.MIMEType)}
+		case part.File != nil && strings.TrimSpace(part.File.StoragePath) != "":
+			storagePath, temporary = part.File.StoragePath, part.File.Temporary
+			file = externalagents.Attachment{Name: part.File.Name, MIMEType: part.File.MIMEType}
+		default:
+			continue
+		}
+		if ok {
+			file.Path = paths.LocalPath(storagePath, temporary)
+		}
+		label := strings.TrimSpace(cmp.Or(file.Name, filepath.Base(storagePath)))
+		if file.MIMEType != "" {
+			label += ", " + file.MIMEType
+		}
+		if _, err := os.Stat(file.Path); file.Path == "" || err != nil {
+			lines = append(lines, "- "+label+": no longer available")
+			continue
+		}
+		files = append(files, file)
+		lines = append(lines, "- "+file.Path+" ("+label+")")
+	}
+	if len(lines) == 0 {
+		return nil, ""
+	}
+	return files, "\n\nAttached files, read them from these paths:\n" + strings.Join(lines, "\n")
 }

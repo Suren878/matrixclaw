@@ -23,9 +23,11 @@ func (in coreInbox) Steers(ctx context.Context) ([]agent.Steer, error) {
 	}
 	var out []agent.Steer
 	for _, input := range inputs {
-		images := slices.DeleteFunc(slices.Clone(input.Parts), func(part transcript.MessagePart) bool { return part.Kind != transcript.MessagePartKindImage })
-		if input.Text != "" || len(images) > 0 {
-			out = append(out, agent.Steer{ID: input.ID, Text: input.Text, Images: images})
+		attachments := slices.DeleteFunc(slices.Clone(input.Parts), func(part transcript.MessagePart) bool {
+			return part.Kind != transcript.MessagePartKindImage && part.Kind != transcript.MessagePartKindFile
+		})
+		if input.Text != "" || len(attachments) > 0 {
+			out = append(out, agent.Steer{ID: input.ID, Text: input.Text, Attachments: attachments})
 		}
 	}
 	return out, nil

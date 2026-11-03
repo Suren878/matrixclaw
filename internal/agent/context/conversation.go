@@ -14,6 +14,10 @@ import (
 
 const maxProviderImageBytes int64 = 8 * 1024 * 1024
 
+// errImageTooLarge is an image over maxProviderImageBytes; the model is told
+// instead of the run failing.
+var errImageTooLarge = errors.New("image is too large")
+
 // Identity is the Provider and Model a runtime stamps on its replies; signed or
 // encrypted reasoning is replayed only to the same pair.
 type Identity struct {
@@ -261,6 +265,9 @@ func textOnlyProviderContent(message transcript.Message) string {
 				if part.Image != nil {
 					add("Attached image: " + imagePartLabel(*part.Image))
 				}
+				if part.File != nil {
+					add("Attached file: " + filePartLabel(*part.File))
+				}
 			}
 		}
 		return strings.Join(values, "\n\n")
@@ -343,13 +350,18 @@ func toProviderMessages(ctx context.Context, message transcript.Message, images 
 	}}, nil
 }
 
-// attachedContent is the message text with references to its images and notes
-// on the ones not sent, and the images the model receives.
+// attachedContent is the message text with references to its images and
+// files and notes on the images not sent, and the images the model receives.
 func attachedContent(ctx context.Context, message transcript.Message, images *ImageCache, allowImageInput bool) (string, []providers.ImageContent, error) {
 	var attached []transcript.ImagePart
+	var files []transcript.FilePart
 	var sent []providers.ImageContent
 	var warnings []string
 	for _, part := range message.Parts {
+		if part.File != nil {
+			files = append(files, *part.File)
+			continue
+		}
 		if part.Image == nil {
 			continue
 		}
@@ -369,6 +381,10 @@ func attachedContent(ctx context.Context, message transcript.Message, images *Im
 			warnings = append(warnings, unavailableImageWarning(imagePart))
 			continue
 		}
+		if errors.Is(err, errImageTooLarge) {
+			warnings = append(warnings, "- "+imagePartLabel(imagePart)+": too large to show to you; tools that take its path can still use it")
+			continue
+		}
 		if err != nil {
 			return "", nil, err
 		}
@@ -376,7 +392,7 @@ func attachedContent(ctx context.Context, message transcript.Message, images *Im
 			sent = append(sent, image)
 		}
 	}
-	content := messageContentWithAttachmentRefs(message.Content, attached)
+	content := messageContentWithAttachmentRefs(message.Content, attached, files)
 	return messageContentWithAttachmentWarnings(content, warnings), sent, nil
 }
 
@@ -521,6 +537,10 @@ func imagePartLabel(part transcript.ImagePart) string {
 	}
 }
 
+func filePartLabel(part transcript.FilePart) string {
+	return imagePartLabel(transcript.ImagePart{Name: part.Name, MIMEType: part.MIMEType, StoragePath: part.StoragePath, Temporary: part.Temporary})
+}
+
 // ImageCache keeps the images one run's requests sent, read and encoded once
 // instead of for every request; a build forgets the images it no longer sends.
 // A nil cache reads nothing, so only inline images can be sent.
@@ -585,7 +605,7 @@ func (c *ImageCache) content(ctx context.Context, part transcript.ImagePart) (pr
 	encoded, ok := c.encoded[key]
 	if !ok {
 		encoded = c.read(ctx, key)
-		if encoded.err != nil && !errors.Is(encoded.err, ErrAttachmentUnavailable) {
+		if encoded.err != nil && !errors.Is(encoded.err, ErrAttachmentUnavailable) && !errors.Is(encoded.err, errImageTooLarge) {
 			return image, encoded.err
 		}
 		c.encoded[key] = encoded
@@ -607,46 +627,60 @@ func (c *ImageCache) read(ctx context.Context, key imageKey) encodedImage {
 		return encodedImage{err: fmt.Errorf("read image attachment %s: %w", key.path, err)}
 	}
 	if int64(len(data.Data)) > maxProviderImageBytes {
-		return encodedImage{err: fmt.Errorf("read image attachment %s: image is too large: %d bytes exceeds %d", key.path, len(data.Data), maxProviderImageBytes)}
+		return encodedImage{err: fmt.Errorf("read image attachment %s: %w: %d bytes exceeds %d", key.path, errImageTooLarge, len(data.Data), maxProviderImageBytes)}
 	}
 	b64 := base64.StdEncoding.EncodeToString(data.Data)
 	data.Data = nil
 	return encodedImage{data: data, b64: b64}
 }
 
-func messageContentWithAttachmentRefs(content string, images []transcript.ImagePart) string {
+func messageContentWithAttachmentRefs(content string, images []transcript.ImagePart, files []transcript.FilePart) string {
 	content = strings.TrimSpace(content)
 	var refs []string
 	for _, image := range images {
-		path := strings.TrimSpace(image.StoragePath)
-		if path == "" {
-			continue
+		if ref := attachmentRef("image", image.StoragePath, image.Temporary, image.Name, image.MIMEType, image.Size); ref != "" {
+			refs = append(refs, ref)
 		}
-		key := "storage_path"
-		if image.Temporary {
-			key = "temp_path"
+	}
+	for _, file := range files {
+		if ref := attachmentRef("file", file.StoragePath, file.Temporary, file.Name, file.MIMEType, file.Size); ref != "" {
+			refs = append(refs, ref)
 		}
-		var fields []string
-		fields = append(fields, key+"="+quoteAttachmentValue(path))
-		if name := strings.TrimSpace(image.Name); name != "" {
-			fields = append(fields, "name="+quoteAttachmentValue(name))
-		}
-		if mimeType := strings.TrimSpace(image.MIMEType); mimeType != "" {
-			fields = append(fields, "mime_type="+quoteAttachmentValue(mimeType))
-		}
-		if image.Size > 0 {
-			fields = append(fields, fmt.Sprintf("size=%d", image.Size))
-		}
-		refs = append(refs, "- kind=image "+strings.Join(fields, " "))
 	}
 	if len(refs) == 0 {
 		return content
 	}
-	block := "Attached files:\n" + strings.Join(refs, "\n")
+	header := "Attached files:"
+	if len(files) > 0 {
+		header = "Attached files (storage_read reads text, PDF, Word, Excel and PowerPoint files by these paths; other tools that take a storage path accept them too):"
+	}
+	block := header + "\n" + strings.Join(refs, "\n")
 	if content == "" {
 		return block
 	}
 	return content + "\n\n" + block
+}
+
+func attachmentRef(kind string, path string, temporary bool, name string, mimeType string, size int64) string {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return ""
+	}
+	key := "storage_path"
+	if temporary {
+		key = "temp_path"
+	}
+	fields := []string{key + "=" + quoteAttachmentValue(path)}
+	if name = strings.TrimSpace(name); name != "" {
+		fields = append(fields, "name="+quoteAttachmentValue(name))
+	}
+	if mimeType = strings.TrimSpace(mimeType); mimeType != "" {
+		fields = append(fields, "mime_type="+quoteAttachmentValue(mimeType))
+	}
+	if size > 0 {
+		fields = append(fields, fmt.Sprintf("size=%d", size))
+	}
+	return "- kind=" + kind + " " + strings.Join(fields, " ")
 }
 
 func unavailableImageWarning(image transcript.ImagePart) string {

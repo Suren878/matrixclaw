@@ -128,11 +128,12 @@ type Approvals interface {
 	Request(ctx context.Context, p Pending) error
 }
 
-// Steer is input the user sent the running run: Text with the Images sent with it.
+// Steer is input the user sent the running run: Text with the images and files
+// sent with it.
 type Steer struct {
-	ID     string
-	Text   string
-	Images []transcript.MessagePart
+	ID          string
+	Text        string
+	Attachments []transcript.MessagePart
 }
 
 // TaskEvent says a background task ended; the model reads Text.

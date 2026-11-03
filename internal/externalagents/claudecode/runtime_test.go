@@ -24,7 +24,7 @@ printf '%s\n' '{"type":"result","subtype":"success","session_id":"session-1","is
 	}
 	runtime := NewRuntime(RuntimeOptions{Enabled: true})
 	out := make(chan externalagents.Event, 8)
-	runtime.runPrompt(context.Background(), out, scriptPath, externalagents.ExternalSession{}, "hello")
+	runtime.runPrompt(context.Background(), out, scriptPath, externalagents.ExternalSession{}, "hello", nil)
 	events := collectEvents(out)
 
 	messageDeltas := 0
@@ -53,7 +53,7 @@ func TestRunPromptPanicEmitsTurnFailedAndCloses(t *testing.T) {
 	out := make(chan externalagents.Event, 4)
 	session := externalagents.ExternalSession{ExternalThreadID: "thread-1"}
 
-	runtime.runPrompt(nil, out, "/bin/true", session, "hello") //nolint:staticcheck // Exercises panic recovery for a nil context passed into exec.CommandContext.
+	runtime.runPrompt(nil, out, "/bin/true", session, "hello", nil) //nolint:staticcheck // Exercises panic recovery for a nil context passed into exec.CommandContext.
 
 	events := collectEvents(out)
 	if len(events) != 1 {
@@ -82,7 +82,7 @@ func TestClaudePromptArgsMapPermissions(t *testing.T) {
 		{externalagents.Permissions{Mode: permission.ModeFullAuto, Readonly: true}, "dontAsk"},
 	} {
 		session := externalagents.ExternalSession{Model: "sonnet", Permissions: tc.permissions}
-		joined := strings.Join(claudePromptArgs(session, "hello"), " ")
+		joined := strings.Join(claudePromptArgs(session, "hello", nil), " ")
 		for _, want := range []string{"--output-format stream-json", "--include-partial-messages", "--permission-mode " + tc.want + " "} {
 			if !strings.Contains(joined, want) {
 				t.Fatalf("%+v: args = %q, want %q", tc.permissions, joined, want)
@@ -127,8 +127,16 @@ func collectEvents(events <-chan externalagents.Event) []externalagents.Event {
 }
 
 func TestClaudePromptStartingWithDashIsNotAnOption(t *testing.T) {
-	args := claudePromptArgs(externalagents.ExternalSession{Model: "sonnet"}, "--permission-mode=bypassPermissions")
+	args := claudePromptArgs(externalagents.ExternalSession{Model: "sonnet"}, "--permission-mode=bypassPermissions", nil)
 	if len(args) < 2 || args[len(args)-2] != "--" || args[len(args)-1] != "--permission-mode=bypassPermissions" {
 		t.Fatalf("args = %q, want the prompt last, after --", args)
+	}
+}
+
+func TestClaudeMayReadTheDirectoriesOfAttachedFiles(t *testing.T) {
+	attachments := []externalagents.Attachment{{Path: "/data/tmp/a.png", Image: true}, {Path: "/data/tmp/b.pdf"}, {Path: "/data/files/c.txt"}}
+	joined := strings.Join(claudePromptArgs(externalagents.ExternalSession{}, "look", attachments), " ")
+	if !strings.Contains(joined, "--add-dir /data/tmp --add-dir /data/files ") || strings.Count(joined, "--add-dir") != 2 {
+		t.Fatalf("args = %q, want each attachment directory added once", joined)
 	}
 }

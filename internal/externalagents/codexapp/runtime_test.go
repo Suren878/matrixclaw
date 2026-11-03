@@ -187,3 +187,13 @@ func TestRuntimeCanceledInitializeDoesNotBreakNextRun(t *testing.T) {
 		t.Fatalf("StartSession() after a canceled one = %#v, %v; want thread-1", session, err)
 	}
 }
+
+func TestCodexIsShownAttachedPicturesOnly(t *testing.T) {
+	params := turnStartParams(externalagents.ExternalSession{ExternalThreadID: "thread"}, "what is this?", []externalagents.Attachment{
+		{Path: "/tmp/photo.jpg", Image: true},
+		{Path: "/tmp/report.pdf"},
+	})
+	if len(params.Input) != 2 || params.Input[0].Type != "text" || params.Input[1].Type != "localImage" || params.Input[1].Path != "/tmp/photo.jpg" {
+		t.Fatalf("input = %+v, want the text and the photo as a local image", params.Input)
+	}
+}

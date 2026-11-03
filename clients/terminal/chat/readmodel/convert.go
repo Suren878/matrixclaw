@@ -1,6 +1,7 @@
 package readmodel
 
 import (
+	"cmp"
 	"encoding/json"
 	"path/filepath"
 	"strings"
@@ -35,6 +36,10 @@ func ToSurfaceMessage(message transcript.Message) surfacemessage.Message {
 		case transcript.MessagePartKindImage:
 			if part.Image != nil {
 				out.Parts = append(out.Parts, surfacemessage.ImageContent{Name: imageName(*part.Image), MIMEType: part.Image.MIMEType})
+			}
+		case transcript.MessagePartKindFile:
+			if part.File != nil {
+				out.Parts = append(out.Parts, surfacemessage.ImageContent{Name: cmp.Or(part.File.Name, filepath.Base(part.File.StoragePath)), MIMEType: part.File.MIMEType})
 			}
 		case transcript.MessagePartKindReasoning:
 			if part.Reasoning != nil {

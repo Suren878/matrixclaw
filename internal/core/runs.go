@@ -114,6 +114,9 @@ func messagePartsHaveUserContent(parts []transcript.MessagePart) bool {
 		if part.Image != nil && (strings.TrimSpace(part.Image.DataBase64) != "" || strings.TrimSpace(part.Image.StoragePath) != "") {
 			return true
 		}
+		if part.File != nil && strings.TrimSpace(part.File.StoragePath) != "" {
+			return true
+		}
 	}
 	return false
 }

@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -140,7 +142,7 @@ func (r *Runtime) Send(ctx context.Context, session externalagents.ExternalSessi
 		return nil, err
 	}
 	out := make(chan externalagents.Event, 4)
-	safego.Go("claudecode.runPrompt", func() { r.runPrompt(ctx, out, resolved, session, text) })
+	safego.Go("claudecode.runPrompt", func() { r.runPrompt(ctx, out, resolved, session, text, input.Attachments) })
 	return out, nil
 }
 
@@ -153,11 +155,11 @@ func (r *Runtime) Close() error {
 	return nil
 }
 
-func (r *Runtime) runPrompt(ctx context.Context, out chan<- externalagents.Event, path string, session externalagents.ExternalSession, text string) {
+func (r *Runtime) runPrompt(ctx context.Context, out chan<- externalagents.Event, path string, session externalagents.ExternalSession, text string, attachments []externalagents.Attachment) {
 	defer close(out)
 	turnID := newClaudeThreadID()
 	if !safego.Run("claudecode.runPrompt", func() {
-		r.runPromptCommand(ctx, out, path, session, text, turnID)
+		r.runPromptCommand(ctx, out, path, session, text, attachments, turnID)
 	}) {
 		sessionID := claudeSessionID(session)
 		sendClaudeEvent(ctx, out, externalagents.Event{
@@ -172,8 +174,8 @@ func (r *Runtime) runPrompt(ctx context.Context, out chan<- externalagents.Event
 	}
 }
 
-func (r *Runtime) runPromptCommand(ctx context.Context, out chan<- externalagents.Event, path string, session externalagents.ExternalSession, text string, turnID string) {
-	args := claudePromptArgs(session, text)
+func (r *Runtime) runPromptCommand(ctx context.Context, out chan<- externalagents.Event, path string, session externalagents.ExternalSession, text string, attachments []externalagents.Attachment, turnID string) {
+	args := claudePromptArgs(session, text, attachments)
 	cmd := exec.CommandContext(ctx, path, args...)
 	if strings.TrimSpace(session.CWD) != "" {
 		cmd.Dir = strings.TrimSpace(session.CWD)
@@ -382,8 +384,17 @@ func claudeAssistantText(raw json.RawMessage) string {
 	return text.String()
 }
 
-func claudePromptArgs(session externalagents.ExternalSession, text string) []string {
+// claudePromptArgs runs one prompt; the directories of attached files are
+// added so Claude reads them without asking.
+func claudePromptArgs(session externalagents.ExternalSession, text string, attachments []externalagents.Attachment) []string {
 	args := []string{"-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"}
+	var dirs []string
+	for _, attachment := range attachments {
+		if dir := filepath.Dir(attachment.Path); attachment.Path != "" && !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+			args = append(args, "--add-dir", dir)
+		}
+	}
 	if sessionID := claudeSessionID(session); sessionID != "" {
 		args = append(args, "--resume", sessionID)
 	}

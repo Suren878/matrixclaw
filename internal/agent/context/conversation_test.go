@@ -197,3 +197,38 @@ func TestImageCacheReadsAnImageOnceWhileRequestsSendIt(t *testing.T) {
 		t.Fatalf("reads = %d, want one, and one more after a request stopped sending it", reader.reads)
 	}
 }
+
+func TestAttachedFileIsNamedWithHowToReadIt(t *testing.T) {
+	messages, err := toProviderMessages(context.Background(), transcript.Message{
+		Role:    transcript.MessageRoleUser,
+		Content: "что в договоре?",
+		Parts: []transcript.MessagePart{
+			{Kind: transcript.MessagePartKindText, Text: &transcript.TextPart{Text: "что в договоре?"}},
+			{Kind: transcript.MessagePartKindFile, File: &transcript.FilePart{MIMEType: "application/pdf", Name: "Договор.pdf", StoragePath: "telegram/files/d.pdf", Temporary: true, Size: 10}},
+		},
+	}, nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 1 || len(messages[0].Images) != 0 {
+		t.Fatalf("messages = %#v", messages)
+	}
+	for _, want := range []string{"что в договоре?", "storage_read", `- kind=file temp_path="telegram/files/d.pdf" name="Договор.pdf" mime_type="application/pdf" size=10`} {
+		if !strings.Contains(messages[0].Content, want) {
+			t.Errorf("content = %q, want %q", messages[0].Content, want)
+		}
+	}
+}
+
+func TestTooLargeImageIsNotedInsteadOfFailingTheRun(t *testing.T) {
+	messages, err := toProviderMessages(context.Background(), transcript.Message{
+		Role:  transcript.MessageRoleUser,
+		Parts: []transcript.MessagePart{{Kind: transcript.MessagePartKindImage, Image: &transcript.ImagePart{MIMEType: "image/png", StoragePath: "big.png"}}},
+	}, NewImageCache(staticAttachmentReader{data: AttachmentData{MIMEType: "image/png", Data: make([]byte, maxProviderImageBytes+1)}}), true)
+	if err != nil {
+		t.Fatalf("toProviderMessages: %v", err)
+	}
+	if len(messages) != 1 || len(messages[0].Images) != 0 || !strings.Contains(messages[0].Content, "too large to show") {
+		t.Fatalf("messages = %#v, want a note on the image", messages)
+	}
+}

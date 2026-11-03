@@ -243,6 +243,8 @@ func messageSummaryText(message transcript.Message) string {
 			values = append(values, trimRunes(part.Text.Text, summaryTextRunes))
 		case part.Image != nil:
 			values = append(values, "image: "+imagePartLabel(*part.Image))
+		case part.File != nil:
+			values = append(values, "file: "+filePartLabel(*part.File))
 		case part.ToolCall != nil:
 			values = append(values, "tool call: "+part.ToolCall.Name+" "+trimRunes(part.ToolCall.Input, summaryToolRunes))
 		case part.ToolResult != nil:

@@ -37,6 +37,20 @@ func resolveStoreRoot(root string) (string, error) {
 	return filepath.Clean(realRoot), nil
 }
 
+// LocalPath is where a stored file lies on disk, for tools that take a file
+// path; it is empty for a path storage would refuse.
+func (s *LocalStore) LocalPath(rawPath string, temporary bool) string {
+	cleanPath, err := cleanStoragePath(rawPath)
+	if err != nil {
+		return ""
+	}
+	root := s.root
+	if temporary {
+		root = s.tempRoot
+	}
+	return filepath.Join(root, filepath.FromSlash(cleanPath))
+}
+
 func (s *LocalStore) ensureMetadataRoot() error {
 	_, err := ensureSafeDir(s.root, metadataDirName, nil)
 	return err

@@ -81,6 +81,17 @@ type ExternalSession struct {
 
 type Input struct {
 	Text string
+	// Attachments are the files sent with the message; Text lists them too.
+	Attachments []Attachment
+}
+
+// Attachment is a file on this machine the agent can open.
+type Attachment struct {
+	Path     string
+	Name     string
+	MIMEType string
+	// Image marks a picture the agent can be shown.
+	Image bool
 }
 
 type EventKind string

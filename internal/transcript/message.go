@@ -63,6 +63,7 @@ type MessagePartKind string
 const (
 	MessagePartKindText       MessagePartKind = "text"
 	MessagePartKindImage      MessagePartKind = "image"
+	MessagePartKindFile       MessagePartKind = "file"
 	MessagePartKindReasoning  MessagePartKind = "reasoning"
 	MessagePartKindToolCall   MessagePartKind = "tool_call"
 	MessagePartKindToolResult MessagePartKind = "tool_result"
@@ -73,6 +74,7 @@ type MessagePart struct {
 	Kind       MessagePartKind `json:"kind"`
 	Text       *TextPart       `json:"text,omitempty"`
 	Image      *ImagePart      `json:"image,omitempty"`
+	File       *FilePart       `json:"file,omitempty"`
 	Reasoning  *ReasoningPart  `json:"reasoning,omitempty"`
 	ToolCall   *ToolCallPart   `json:"tool_call,omitempty"`
 	ToolResult *ToolResultPart `json:"tool_result,omitempty"`
@@ -88,6 +90,16 @@ type ImagePart struct {
 	DataBase64  string `json:"data_base64,omitempty"`
 	Name        string `json:"name,omitempty"`
 	StoragePath string `json:"storage_path,omitempty"`
+	Temporary   bool   `json:"temporary,omitempty"`
+	Size        int64  `json:"size,omitempty"`
+}
+
+// FilePart is an attached file the model is not shown inline, a document or a
+// video; it reads it with tools by its storage path.
+type FilePart struct {
+	MIMEType    string `json:"mime_type,omitempty"`
+	Name        string `json:"name,omitempty"`
+	StoragePath string `json:"storage_path"`
 	Temporary   bool   `json:"temporary,omitempty"`
 	Size        int64  `json:"size,omitempty"`
 }

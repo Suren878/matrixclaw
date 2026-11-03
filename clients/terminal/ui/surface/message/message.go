@@ -45,7 +45,8 @@ type TextContent struct {
 
 func (TextContent) isPart() {}
 
-// ImageContent is an image attached to a message; only its name is shown.
+// ImageContent is an image or file attached to a message; only its name is
+// shown.
 type ImageContent struct {
 	Name     string `json:"name,omitempty"`
 	MIMEType string `json:"mime_type,omitempty"`

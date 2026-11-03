@@ -130,7 +130,7 @@ func (r *Runtime) Send(ctx context.Context, session externalagents.ExternalSessi
 	if err != nil {
 		return nil, err
 	}
-	resp, err := client.StartTurn(ctx, turnStartParams(session, text))
+	resp, err := client.StartTurn(ctx, turnStartParams(session, text, input.Attachments))
 	if err != nil {
 		if !isThreadNotLoadedError(err) {
 			return nil, err
@@ -140,7 +140,7 @@ func (r *Runtime) Send(ctx context.Context, session externalagents.ExternalSessi
 			return nil, fmt.Errorf("codexapp: start turn failed: %w; resume failed: %w", err, resumeErr)
 		}
 		session = resumed
-		resp, err = client.StartTurn(ctx, turnStartParams(session, text))
+		resp, err = client.StartTurn(ctx, turnStartParams(session, text, input.Attachments))
 		if err != nil {
 			return nil, err
 		}
@@ -154,11 +154,18 @@ func (r *Runtime) Send(ctx context.Context, session externalagents.ExternalSessi
 	return out, nil
 }
 
-func turnStartParams(session externalagents.ExternalSession, text string) TurnStartParams {
+// turnStartParams sends the text and shows Codex the attached pictures.
+func turnStartParams(session externalagents.ExternalSession, text string, attachments []externalagents.Attachment) TurnStartParams {
 	approvalPolicy, _ := codexPolicy(session.Permissions)
+	input := []UserInput{TextInput(text)}
+	for _, attachment := range attachments {
+		if attachment.Image {
+			input = append(input, UserInput{Type: "localImage", Path: attachment.Path})
+		}
+	}
 	return TurnStartParams{
 		ThreadID:       session.ExternalThreadID,
-		Input:          []UserInput{TextInput(text)},
+		Input:          input,
 		ApprovalPolicy: approvalPolicy,
 		Model:          strings.TrimSpace(session.Model),
 	}

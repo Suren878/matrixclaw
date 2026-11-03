@@ -103,8 +103,6 @@ func (r *run) resumeAwait(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// appendImageSteers journals the pending steers that came with images, which
-// no tool result can carry, before the next model call.
 // appendSteers journals the pending steer input as one user message before
 // the next step and consumes it; inside a tool result the model would take it
 // for text the tool returned.
@@ -115,17 +113,17 @@ func (r *run) appendSteers(ctx context.Context) error {
 	}
 	texts := make([]string, 0, len(steers))
 	ids := make([]string, 0, len(steers))
-	var images []transcript.MessagePart
+	var attachments []transcript.MessagePart
 	for _, steer := range steers {
 		if steer.Text != "" {
 			texts = append(texts, steer.Text)
 		}
-		images = append(images, steer.Images...)
+		attachments = append(attachments, steer.Attachments...)
 		ids = append(ids, steer.ID)
 	}
 	text := strings.Join(texts, "\n\n")
 	now := r.Now()
-	message := transcript.Message{ID: r.NewID("msg"), SessionID: r.task.SessionID, RunID: r.task.RunID, Role: transcript.MessageRoleUser, Content: text, Parts: append(transcript.NormalizeMessageParts(text, nil), images...), CreatedAt: now, UpdatedAt: now}
+	message := transcript.Message{ID: r.NewID("msg"), SessionID: r.task.SessionID, RunID: r.task.RunID, Role: transcript.MessageRoleUser, Content: text, Parts: append(transcript.NormalizeMessageParts(text, nil), attachments...), CreatedAt: now, UpdatedAt: now}
 	if err := r.history.append(ctx, message); err != nil {
 		return err
 	}

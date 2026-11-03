@@ -46,7 +46,10 @@ An agent shows as enabled only when it is both enabled and installed.
 - API: `POST /v1/sessions` with `"external_agent_id": "codex"` (or `"claude"`);
   the session gets `"kind": "external_agent"`.
 
-Each message you send becomes one turn of the agent. Its replies, reasoning,
+Each message you send becomes one turn of the agent. Photos and files sent
+with it are listed at the end of the message by their local paths, which the
+agent reads itself; Codex is also shown the pictures, and Claude Code may
+read their directories without asking. Its replies, reasoning,
 tool calls and file changes appear in the normal transcript. Interrupting a
 run interrupts the agent's turn. When the daemon restarts, the next message
 resumes the same Codex thread or Claude Code session.

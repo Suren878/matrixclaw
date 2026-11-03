@@ -46,6 +46,15 @@ func (r storageAttachmentReader) ReadAttachment(ctx context.Context, storagePath
 	}, nil
 }
 
+// LocalPath is where an attachment lies on disk, for an external agent that
+// opens files itself.
+func (r storageAttachmentReader) LocalPath(storagePath string, temporary bool) string {
+	if r.store == nil {
+		return ""
+	}
+	return r.store.LocalPath(storagePath, temporary)
+}
+
 func normalizeAttachmentReadError(err error) error {
 	if errors.Is(err, localstorage.ErrNotFound) {
 		return fmt.Errorf("%w: %w", agentcontext.ErrAttachmentUnavailable, err)
