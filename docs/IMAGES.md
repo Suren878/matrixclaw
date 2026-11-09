@@ -51,6 +51,15 @@ for one). The image is read from where Codex saves it,
 Codex keeps its copy. A turn takes about half a minute and counts against the
 ChatGPT plan's image limits.
 
+## Choosing in chat
+
+The assistant asks which image provider to use the first time, then remembers
+that shared choice across sessions and restarts. Ask it to use another
+configured provider or drawing agent to change it. A provider also needs an
+image model ID, such as `qwen-image` where supported. Changing the provider
+through `/modules` is also available. `select_image_generator` saves the
+shared choice and is subject to tool permissions.
+
 ## `generate_image`
 
 ```text

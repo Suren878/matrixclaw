@@ -16,6 +16,7 @@ import (
 	"github.com/Suren878/matrixclaw/internal/store"
 	"github.com/Suren878/matrixclaw/internal/tools"
 	"github.com/Suren878/matrixclaw/internal/transcript"
+	"github.com/Suren878/matrixclaw/internal/webtools"
 )
 
 // commandTool asks before every command, like bash, and names the command to rules.
@@ -390,6 +391,35 @@ func TestRedirectsMeetTheRulesOfTheCall(t *testing.T) {
 	saveRule(t, db, "rule_evil", permission.Rule{Tool: "web_fetch", Pattern: "evil.example", Effect: permission.Deny, SessionID: session.ID})
 	if got := resultText(executeTool(t, app, session.ID, "web_fetch", `{}`)); !strings.Contains(got, "web_fetch: evil.example") {
 		t.Fatalf("denied redirect = %q", got)
+	}
+}
+
+func TestHTTPRequestsRequireApprovalAndRespectDomainDenials(t *testing.T) {
+	t.Parallel()
+	app, db, _, dir := permissionCore(t, core.Config{})
+	app.SetTools(tools.NewRegistry(webtools.NewRequestTool()))
+	manual := permissionSession(t, db, "session_http_manual", dir, core.PermissionModeDefault, "")
+	auto := permissionSession(t, db, "session_http_auto", dir, core.PermissionModeFullAuto, "")
+	args := `{"url":"https://api.example.com/users?token=query-secret","method":"POST","headers":{"X-Agent-Key":"header-secret"},"body":"body-secret"}`
+	pending := executeTool(t, app, manual.ID, "http_request", args)
+	if pending.Approval == nil {
+		t.Fatal("HTTP API action ran without approval")
+	}
+	preview, err := json.Marshal(pending.Approval)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(preview), "secret") {
+		t.Fatalf("approval leaked credentials: %s", preview)
+	}
+	saveRule(t, db, "rule_http_deny", permission.Rule{Tool: "http_request", Pattern: "api.example.com", Effect: permission.Deny, SessionID: auto.ID})
+	if got := resultText(executeTool(t, app, auto.ID, "http_request", args)); got != "Blocked by rule http_request: api.example.com" {
+		t.Fatalf("denied request = %q", got)
+	}
+	// Full-auto executes the tool, which still enforces its public-address guard.
+	result := executeTool(t, app, auto.ID, "http_request", `{"url":"https://127.0.0.1/"}`)
+	if result.Approval != nil || !strings.Contains(resultText(result), "private or reserved") {
+		t.Fatalf("full-auto request = %+v", result)
 	}
 }
 

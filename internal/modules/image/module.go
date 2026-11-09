@@ -52,12 +52,17 @@ type Module struct {
 	store      imageStore
 	deliveries deliveryCreator
 	agents     agentSource
+	saveChoice func(context.Context, string, string) error
 }
 
 func New(store imageStore, deliveries deliveryCreator, agents agentSource) *Module {
 	m := &Module{store: store, deliveries: deliveries, agents: agents}
 	m.state.Store(&state{})
 	return m
+}
+
+func (m *Module) SetChoiceSaver(save func(context.Context, string, string) error) {
+	m.saveChoice = save
 }
 
 func (m *Module) ID() string { return ModuleID }
@@ -71,12 +76,16 @@ func (m *Module) Tools() []tools.Executor {
 	if _, err := m.endpoint(); err != nil {
 		return nil
 	}
-	return []tools.Executor{&generateTool{module: m}}
+	out := []tools.Executor{&generateTool{module: m}}
+	if m.saveChoice != nil {
+		out = append(out, &choiceTool{module: m})
+	}
+	return out
 }
 
 func (m *Module) Close() error { return nil }
 
-func (m *Module) Status(context.Context) modules.Status {
+func (m *Module) Status(ctx context.Context) modules.Status {
 	current := m.state.Load()
 	status := modules.Status{ID: ModuleID, Title: "Image generation", Enabled: current.image.Enabled, State: "Off"}
 	if !status.Enabled {
@@ -89,6 +98,24 @@ func (m *Module) Status(context.Context) modules.Status {
 	}
 	status.Ready, status.State = true, endpoint.providerName+" · "+textutil.FirstNonEmpty(endpoint.model, "external agent")
 	status.Facts = []modules.Fact{{Key: "provider", Label: "Provider", Value: endpoint.providerID}}
+	if m.saveChoice != nil && !current.image.ChoiceConfirmed {
+		status.Facts = append(status.Facts, modules.Fact{Key: "choice", Value: "ask_user"})
+	}
+	if m.saveChoice != nil {
+		var options []string
+		for _, configured := range current.providers {
+			provider, hasKey := configured.Runtime()
+			if _, ok := imagesBase(provider); ok && hasKey {
+				options = append(options, provider.ID+" ("+provider.Name+")")
+			}
+		}
+		for _, agent := range m.drawingAgents(ctx) {
+			options = append(options, agentPrefix+agent.ID+" ("+agent.DisplayName+")")
+		}
+		if len(options) > 0 {
+			status.Facts = append(status.Facts, modules.Fact{Key: "available_providers", Value: strings.Join(options, ", ")})
+		}
+	}
 	if endpoint.model != "" {
 		status.Facts = append(status.Facts, modules.Fact{Key: "model", Label: "Model", Value: endpoint.model})
 	}
@@ -299,6 +326,7 @@ func (m *Module) Change(_ context.Context, path []string, value string) (modules
 			value = agentPrefix + agent.ID()
 			return modules.Change{Config: func(c *setup.Config) error {
 				c.Modules.Image.Provider, c.Modules.Image.Model = value, ""
+				c.Modules.Image.ChoiceConfirmed = true
 				return nil
 			}}, nil
 		}
@@ -321,7 +349,11 @@ func (m *Module) Change(_ context.Context, path []string, value string) (modules
 		}
 		return change, nil
 	case "model":
-		return modules.Change{Config: func(c *setup.Config) error { c.Modules.Image.Model = value; return nil }}, nil
+		return modules.Change{Config: func(c *setup.Config) error {
+			c.Modules.Image.Model = value
+			c.Modules.Image.ChoiceConfirmed = true
+			return nil
+		}}, nil
 	case "size":
 		if value != "" && value != "auto" && !sizePattern.MatchString(value) {
 			return modules.Change{}, fmt.Errorf("%w: size is WIDTHxHEIGHT, such as 1024x1024", modules.ErrInvalidSetting)

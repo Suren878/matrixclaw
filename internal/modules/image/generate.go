@@ -70,6 +70,9 @@ func (t *generateTool) Spec() tools.Spec {
 }
 
 func (t *generateTool) Preview(_ context.Context, call tools.Call) (tools.ApprovalRequest, error) {
+	if t.module.saveChoice != nil && !t.module.state.Load().image.ChoiceConfirmed {
+		return tools.ApprovalRequest{}, fmt.Errorf("ask the user to choose an image generator, then call select_image_generator before generating")
+	}
 	input, err := readInput(call)
 	if err != nil {
 		return tools.ApprovalRequest{}, err
@@ -89,6 +92,9 @@ func (t *generateTool) Preview(_ context.Context, call tools.Call) (tools.Approv
 }
 
 func (t *generateTool) Execute(ctx context.Context, call tools.Call) (tools.Result, error) {
+	if t.module.saveChoice != nil && !t.module.state.Load().image.ChoiceConfirmed {
+		return tools.Result{Content: "Ask the user to choose an image generator, then call select_image_generator before generating.", Status: tools.ResultStatusError}, nil
+	}
 	input, err := readInput(call)
 	if err != nil {
 		return tools.Result{Content: err.Error(), Status: tools.ResultStatusError}, nil

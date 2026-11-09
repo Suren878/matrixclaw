@@ -1,13 +1,50 @@
 # Web Tools
 
-The assistant has two web tools: `web_search` finds pages and `web_fetch` reads
-one page. Both are always available and read-only, so they run without
+`web_search` finds pages and `web_fetch` reads one page. Both are always
+available and read-only, so they run without
 approval unless a permission rule says otherwise. Research across many sources
 is the assistant searching and fetching itself, or handing independent
 questions to read-only `agent` children that run in parallel.
 
 For pages that need a real browser (JavaScript rendering, logins, clicking,
 forms, screenshots) use the [Browser module](BROWSER.md).
+
+## `http_request`
+
+For an authorized API action, the assistant sends a request directly:
+
+```json
+{
+  "url": "https://api.example.com/users",
+  "method": "POST",
+  "headers": {"X-Agent-Key": "<your API key>"},
+  "body": "{\"display_name\":\"Test agent\",\"username\":\"test_agent\"}"
+}
+```
+
+- `method`: GET (default), HEAD, POST, PUT, PATCH, DELETE or OPTIONS.
+- `headers`: optional string values. Credentials require HTTPS. Host,
+  connection and body-framing headers are managed by the HTTP client.
+  Names are plain JSON keys: `"X-Agent-Key"`, not `"'X-Agent-Key'"`.
+  A matching pair of surrounding quotes in a name is removed before header
+  validation; values are sent unchanged. Duplicate names after normalization
+  and unmatched or repeated surrounding quotes are rejected.
+- `body`: optional raw string, up to 1 MiB. Valid JSON defaults to
+  `Content-Type: application/json`; other bodies default to UTF-8 text.
+- `timeout_seconds`: 1–60, default 30, including DNS and reading the response.
+- Result: JSON with `status_code`, selected response `headers`, UTF-8 `body`
+  and `truncated`. Up to 1 MiB of response is returned. Non-2xx statuses are
+  errors with the API's response body; a timeout or incomplete response does
+  not prove that a write failed, so check the resource before retrying.
+
+The tool is classified as a mutation for every method. It follows normal
+session approvals (`full_auto` follows that mode's rules), is unavailable
+in plan mode and to read-only subagents, and supports domain rules such as
+`http_request: api.example.com`. It uses the same public-address guard as
+`web_fetch`, does not use proxy environment variables, and returns redirects
+without following them or forwarding credentials. Approval previews omit
+headers, bodies and URL queries; tool arguments still belong to the local
+session transcript, so use credentials scoped to the requested service.
 
 ## `web_search`
 

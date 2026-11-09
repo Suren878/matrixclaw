@@ -113,7 +113,18 @@ func Run(ctx context.Context) error {
 	automationService := automation.NewService(automation.NewSQLiteStore(sqliteStore.DB()), app)
 	osmGeo := geo.NewOSMServiceFromEnv()
 	realtimeVoice := realtime.NewManager(app, geminilive.Spec, grokvoice.Spec, openairealtime.Spec)
+	var reloadImageChoice func(context.Context) error
 	daemon, err := buildModules(moduleDeps{
+		imageSaver: func(ctx context.Context, provider, model string) error {
+			_, err := bootstrap.SetupService.Update(func(cfg *setup.Config) error {
+				cfg.Modules.Image.Provider, cfg.Modules.Image.Model, cfg.Modules.Image.ChoiceConfirmed = provider, model, true
+				return nil
+			})
+			if err != nil {
+				return err
+			}
+			return reloadImageChoice(ctx)
+		},
 		app:        app,
 		memory:     memories,
 		automation: automationService,
@@ -129,6 +140,7 @@ func Run(ctx context.Context) error {
 	}
 	app.SetTools(daemon.set)
 	supervisor := newSupervisor(ctx, app, automationService, osmGeo, daemon.set)
+	reloadImageChoice = supervisor.Reload
 	appliedConfig = supervisor.appliedConfig
 	app.SetRuntimeStatusContext(supervisor)
 	server := api.New(api.Deps{

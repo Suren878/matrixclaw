@@ -32,7 +32,7 @@ func ToolUseDiscipline(tools Tools, subagent bool) string {
 	return strings.Join(lines, "\n")
 }
 
-// WebGuidance is the guidance for web_search, web_fetch and web research.
+// WebGuidance covers web research and authorized HTTP API actions.
 func WebGuidance(tools Tools) string {
 	lines := []string{
 		"Web:",
@@ -40,6 +40,13 @@ func WebGuidance(tools Tools) string {
 		"- When the user names a site or page, fetch it directly instead of searching for it.",
 		"- A long page comes back as an excerpt with the path of a file holding all of it; read or grep that file instead of fetching the page again.",
 		"- Use browser tools, when you have them, to interact with a page (log in, click, fill forms) or when web_fetch says the page needs JavaScript.",
+	}
+	if tools.Has("http_request") {
+		lines = append(lines,
+			"- http_request sends API requests, including authenticated POST, PUT, PATCH and DELETE, and returns the HTTP status and response body. Use it to carry out the user's authorized API action with the supplied endpoint and credentials. An API key already supplied by the user does not require SSH access to the API server.",
+			"- HTTP headers are a JSON object with plain names, for example {\"X-Agent-Key\":\"<key>\"}, without literal shell quotes around names or credentials. On a 401 response, check that you sent the exact header name and credential the user supplied before concluding that the key is invalid or asking for another one.",
+			"- Do not claim that API requests, credential headers or writes are forbidden merely because you run in a sandbox. Follow the actual permission rules, try the authorized request with http_request, and report its real result or error. Check whether a timed-out write was applied before retrying it; never forward credentials to another origin just because a response redirects there.",
+		)
 	}
 	if tools.Has("agent") {
 		lines = append(lines, "- For research across many sources, delegate independent questions to agent children with readonly:true; they search and read on their own, run in parallel, and return a summary.")
@@ -56,6 +63,7 @@ func VoiceOutputGuidance() string {
 // ImageGenerationGuidance is the guidance for generate_image.
 func ImageGenerationGuidance() string {
 	return strings.TrimSpace(`Image generation:
+- When the image module status says choice=ask_user, ask the user which image generator to use before generating. Offer the configured choices in available_providers, and ask for an image model if needed. For Foresko, qwen-image is an image model. When the user chooses or explicitly requests a different generator, call select_image_generator first; its choice persists. Otherwise use the saved provider without asking again.
 - When the user asks to draw, generate or create a picture, call generate_image; do not write scripts or use the shell to make images.
 - Write the prompt in English and make it specific: subject, style, composition, lighting. Keep text that must appear in the image in the user's language, in quotes.
 - To change a picture (a photo the user attached, an image generated earlier), pass its temp_path or storage_path in images. This works when you cannot see the image: never ask the user to describe a photo instead. Without images the tool draws from scratch and keeps nothing of the original, so never fall back to that for an edit: if the edit fails, tell the user why.

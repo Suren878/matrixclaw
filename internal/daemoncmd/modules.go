@@ -47,6 +47,7 @@ type moduleDeps struct {
 	realtime   *realtime.Manager
 	geo        *geo.OSMService
 	servers    *lsp.Manager
+	imageSaver func(context.Context, string, string) error
 }
 
 // buildModules builds every module once and the set that applies them.
@@ -71,12 +72,14 @@ func buildModules(deps moduleDeps) (daemonModules, error) {
 	base = append(base, core.AgentToolExecutors(app)...)
 	base = append(base, core.PlanModeToolExecutors(app)...)
 	base = append(base, lsp.NewTool(deps.servers))
+	imageModule := imagemodule.New(deps.storage.Store(), app, app)
+	imageModule.SetChoiceSaver(deps.imageSaver)
 	set, err := modules.NewSet(base,
 		modules.Static("storage", "Storage", deps.storage.Tools()...),
 		modules.Static("delivery", "File delivery", deliverymodule.NewSendFileTool(deps.storage.Store(), app)),
 		modules.Static("geo", "Maps", geo.NewOSMGeoExecutors(deps.geo)...),
 		webmodule.New(),
-		imagemodule.New(deps.storage.Store(), app, app),
+		imageModule,
 		tts,
 		stt,
 		deps.realtime,

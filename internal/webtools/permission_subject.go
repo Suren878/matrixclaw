@@ -11,6 +11,10 @@ import (
 
 // PermissionSubject is the host the call fetches from.
 func (webFetchExecutor) PermissionSubject(call tools.Call) permission.Subject {
+	return urlPermissionSubject(call)
+}
+
+func urlPermissionSubject(call tools.Call) permission.Subject {
 	var params WebFetchParams
 	if json.Unmarshal(call.Args, &params) != nil {
 		return permission.Subject{}

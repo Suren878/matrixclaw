@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## v0.2.4
+
+- **Choose the image generator in chat.** The assistant asks for an image
+  provider the first time, remembers the choice across restarts and can switch
+  when requested. The choice is shared across sessions; selecting it through
+  `/modules` remains available. Existing installations are asked once.
+
+- **HTTP API actions.** `http_request` sends authenticated requests with a
+  method, URL, headers and body, and returns HTTP status and text/JSON even
+  for API errors. It follows session permissions, rejects private addresses,
+  requires HTTPS for credential headers and never follows redirects. The
+  assistant is told to use it for authorized API actions and report actual
+  errors instead of assuming network access is unavailable. A matching pair
+  of quotes around a header name is removed before validation, so a copied
+  curl header does not silently lose authentication; values stay unchanged.
+
 - **Images through an external agent.** The image module can hand
   `generate_image` to an external agent that draws with its own tools:
   Codex, through its image generation tool and the Codex CLI's ChatGPT

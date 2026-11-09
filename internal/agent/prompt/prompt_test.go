@@ -16,7 +16,7 @@ import (
 var update = flag.Bool("update", false, "rewrite the golden files")
 
 var (
-	parentTools   = NewTools("read", "glob", "grep", "ls", "repo_map", "lsp", "write", "edit", "multiedit", "bash", "task_output", "task_kill", "todo_write", "await", "agent", "web_fetch", "web_search")
+	parentTools   = NewTools("read", "glob", "grep", "ls", "repo_map", "lsp", "write", "edit", "multiedit", "bash", "task_output", "task_kill", "todo_write", "await", "agent", "web_fetch", "web_search", "http_request")
 	writerTools   = NewTools("read", "glob", "grep", "ls", "write", "edit", "multiedit", "bash", "task_output", "task_kill", "todo_write", "web_fetch", "web_search")
 	readonlyTools = NewTools("read", "glob", "grep", "ls", "repo_map", "bash", "task_output", "todo_write", "web_fetch", "web_search")
 )

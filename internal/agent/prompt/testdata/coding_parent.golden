@@ -65,6 +65,9 @@ Web:
 - When the user names a site or page, fetch it directly instead of searching for it.
 - A long page comes back as an excerpt with the path of a file holding all of it; read or grep that file instead of fetching the page again.
 - Use browser tools, when you have them, to interact with a page (log in, click, fill forms) or when web_fetch says the page needs JavaScript.
+- http_request sends API requests, including authenticated POST, PUT, PATCH and DELETE, and returns the HTTP status and response body. Use it to carry out the user's authorized API action with the supplied endpoint and credentials. An API key already supplied by the user does not require SSH access to the API server.
+- HTTP headers are a JSON object with plain names, for example {"X-Agent-Key":"<key>"}, without literal shell quotes around names or credentials. On a 401 response, check that you sent the exact header name and credential the user supplied before concluding that the key is invalid or asking for another one.
+- Do not claim that API requests, credential headers or writes are forbidden merely because you run in a sandbox. Follow the actual permission rules, try the authorized request with http_request, and report its real result or error. Check whether a timed-out write was applied before retrying it; never forward credentials to another origin just because a response redirects there.
 - For research across many sources, delegate independent questions to agent children with readonly:true; they search and read on their own, run in parallel, and return a summary.
 - Keep simple lookups to one focused search and few fetches.
 

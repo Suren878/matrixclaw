@@ -1,4 +1,4 @@
-// Package web is the module offering web_search and web_fetch.
+// Package web offers web search, page reading and HTTP API requests.
 package web
 
 import (
@@ -19,7 +19,7 @@ type Module struct {
 func New() *Module {
 	m := &Module{}
 	m.config.Store(&setup.WebSearchConfig{})
-	m.tools = []tools.Executor{webtools.NewFetchTool(), webtools.NewSearchTool(m.searchConfig)}
+	m.tools = []tools.Executor{webtools.NewFetchTool(), webtools.NewSearchTool(m.searchConfig), webtools.NewRequestTool()}
 	return m
 }
 
