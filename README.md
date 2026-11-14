@@ -29,8 +29,9 @@ up again later without losing anything.
   OpenRouter, Vercel AI Gateway, NVIDIA NIM, Hugging Face, NovitaAI, GMI Cloud,
   StepFun, Ollama Cloud, Kilo Code, xAI / Grok, Z.AI / GLM, MiniMax, Kimi,
   AiHubMix, plus custom endpoints. Provider and model are chosen per session:
-  `/provider` opens a provider's model picker, and **Default for new sessions**
-  sets the owner's default.
+  `/provider` opens a provider's model picker, **Default for new sessions**
+  sets the owner's default and **Fallback models** the models a run moves on
+  to when its model keeps failing.
 - **Tools with approvals.** File, shell, web and MCP tools pause before risky
   actions; allow / ask / deny rules per session or globally decide what asks.
   A denial with a reason goes back to the model instead of failing the run.

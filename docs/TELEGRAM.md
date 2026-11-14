@@ -60,8 +60,9 @@ too) opens its models, and choosing a model switches the current session to
 that provider and model. When the provider cannot list its models, the picker
 offers its setup model and **Enter model id**. `/provider <id>` opens that
 provider's models directly. For the owner the list also offers providers still
-to configure, **Default for new sessions** (provider, then model) and a custom
-provider; a provider's **Settings** (key, endpoint, options) are in its model
+to configure, **Default for new sessions** (provider, then model), **Fallback
+models** (the ordered models a run moves on to when its model keeps failing;
+choosing one removes it) and a custom provider; a provider's **Settings** (key, endpoint, options) are in its model
 picker or under `/provider edit <id>`, and saving them changes no session.
 
 ## Runs
