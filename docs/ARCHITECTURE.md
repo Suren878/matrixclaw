@@ -343,6 +343,15 @@ provider and model.
   `providers.ClassifyError` gives any error a kind: `rate_limit`,
   `overloaded`, `transient` (retryable), `auth`, `quota`,
   `context_overflow`, `permanent`.
+- Anthropic thinking follows the provider's reasoning effort, per model
+  generation (`providers.AnthropicThinkingFor`): `thinking: adaptive` with
+  `display: summarized` and `output_config.effort` on Claude 4.6 and later;
+  `thinking: enabled` with a budget (2k/8k/16k tokens, at most three
+  quarters of `max_tokens`) and the interleaved-thinking beta on 3.7 to 4.5;
+  nothing on older or non-Claude models. A listed model's effort levels come
+  from `/models` capabilities. A 400 naming thinking first drops replayed
+  thinking blocks, then the thinking fields, which that runtime then never
+  sends again.
 - A base URL on a loopback address needs no API key.
 - Codex OAuth: every refresh holds a flock on `<auth store>.lock`, since the
   daemon and the CLI share the single-use refresh token; a 401 refreshes once

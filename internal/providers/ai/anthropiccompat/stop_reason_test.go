@@ -67,3 +67,22 @@ func TestListModelsRegistersOutputLimit(t *testing.T) {
 		t.Fatalf("catalog max output=%d, want 8192", got)
 	}
 }
+
+func TestListedEffortLevelsAreTheModelsReasoningEfforts(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"id":"claude-opus-4-6","capabilities":{"thinking":{"supported":true},` +
+			`"effort":{"supported":true,"low":{"supported":true},"medium":{"supported":true},"high":{"supported":true},"xhigh":{"supported":false},"max":{"supported":true}}}},` +
+			`{"id":"claude-3-5-haiku-latest","capabilities":{"thinking":{"supported":false},"effort":{"supported":false}}}]}`))
+	}))
+	defer server.Close()
+	if _, err := ListModels(context.Background(), providers.RuntimeConfig{ProviderID: "anthropic-efforts", APIKey: "test", BaseURL: server.URL}); err != nil {
+		t.Fatal(err)
+	}
+	if got := providers.ReasoningEffortsForModel("anthropic-efforts", providers.TypeAnthropic, "claude-opus-4-6"); strings.Join(got, ",") != "low,medium,high" {
+		t.Fatalf("opus 4.6 efforts = %v", got)
+	}
+	if got := providers.ReasoningEffortsForModel("anthropic-efforts", providers.TypeAnthropic, "claude-3-5-haiku-latest"); len(got) != 0 {
+		t.Fatalf("haiku 3.5 efforts = %v", got)
+	}
+}

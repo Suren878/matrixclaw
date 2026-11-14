@@ -8,7 +8,7 @@ func init() {
 			Name:            "Anthropic",
 			Type:            TypeAnthropic,
 			RequiresBaseURL: true,
-			Capabilities:    Capabilities{ModelDiscovery: true, ToolCalling: true, ImageInput: true},
+			Capabilities:    Capabilities{ModelDiscovery: true, ReasoningEffort: true, ToolCalling: true, ImageInput: true},
 			DefaultBaseURL:  "https://api.anthropic.com/v1",
 			DefaultModel:    DefaultAnthropicModel,
 			APIKeyEnv:       "ANTHROPIC_API_KEY",

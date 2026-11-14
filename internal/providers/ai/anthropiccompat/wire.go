@@ -9,7 +9,19 @@ type anthropicRequest struct {
 	Messages   []anthropicMessage   `json:"messages"`
 	Tools      []anthropicTool      `json:"tools,omitempty"`
 	ToolChoice *anthropicToolChoice `json:"tool_choice,omitempty"`
+	Thinking   *anthropicThinking   `json:"thinking,omitempty"`
+	Output     *anthropicOutput     `json:"output_config,omitempty"`
 	Stream     bool                 `json:"stream,omitempty"`
+}
+
+type anthropicThinking struct {
+	Type         string `json:"type"`
+	BudgetTokens int64  `json:"budget_tokens,omitempty"`
+	Display      string `json:"display,omitempty"`
+}
+
+type anthropicOutput struct {
+	Effort string `json:"effort,omitempty"`
 }
 
 type anthropicMessage struct {

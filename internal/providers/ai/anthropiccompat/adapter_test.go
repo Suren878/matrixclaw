@@ -451,13 +451,13 @@ var loopWithThinking = providers.Request{Tools: testTools, Messages: []providers
 }}
 
 func TestRejectedThinkingIsRetriedOnceWithoutIt(t *testing.T) {
-	hasThinking := func(body string) bool { return strings.Contains(body, "thinking") }
-	runtime, bodies := rejectingServer(t, hasThinking, "messages.1.content.0: Invalid `signature` in `thinking` block")
+	hasSignature := func(body string) bool { return strings.Contains(body, `"signature"`) }
+	runtime, bodies := rejectingServer(t, hasSignature, "messages.1.content.0: Invalid `signature` in `thinking` block")
 	response, err := runtime.Generate(context.Background(), loopWithThinking)
 	if err != nil || response.Text != "ok" {
 		t.Fatalf("response = %#v err = %v", response, err)
 	}
-	if len(*bodies) != 2 || hasThinking((*bodies)[1]) || !strings.Contains((*bodies)[1], `"tool_use"`) {
+	if len(*bodies) != 2 || hasSignature((*bodies)[1]) || !strings.Contains((*bodies)[1], `"tool_use"`) || !strings.Contains((*bodies)[1], `"adaptive"`) {
 		t.Fatalf("requests = %q", *bodies)
 	}
 }

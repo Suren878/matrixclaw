@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 
 	"github.com/Suren878/matrixclaw/internal/providers"
 )
@@ -19,7 +20,9 @@ const (
 
 type Runtime struct {
 	providers.RuntimeBase
-	endpoint string
+	endpoint         string
+	effort           string
+	thinkingRejected atomic.Bool // the server rejected the thinking fields
 }
 
 func New(_ context.Context, cfg providers.RuntimeConfig) (providers.Runtime, error) {
@@ -27,7 +30,11 @@ func New(_ context.Context, cfg providers.RuntimeConfig) (providers.Runtime, err
 	if err := base.RequireKeyAndURL("anthropic"); err != nil {
 		return nil, err
 	}
-	return &Runtime{RuntimeBase: base, endpoint: strings.TrimRight(base.BaseURL, "/") + "/messages"}, nil
+	runtime := &Runtime{RuntimeBase: base, endpoint: strings.TrimRight(base.BaseURL, "/") + "/messages"}
+	if base.Capabilities.ReasoningEffort {
+		runtime.effort = providers.NormalizeReasoningEffortForModel(base.ProviderID, providers.TypeAnthropic, base.Model, cfg.ReasoningEffort)
+	}
+	return runtime, nil
 }
 
 func (r *Runtime) OutputLimits() (int64, int64) {
@@ -71,9 +78,10 @@ func ListModels(ctx context.Context, cfg providers.RuntimeConfig) ([]string, err
 
 	var payload struct {
 		Data []struct {
-			ID             string `json:"id"`
-			MaxInputTokens int    `json:"max_input_tokens"`
-			MaxTokens      int    `json:"max_tokens"`
+			ID             string             `json:"id"`
+			MaxInputTokens int                `json:"max_input_tokens"`
+			MaxTokens      int                `json:"max_tokens"`
+			Capabilities   *modelCapabilities `json:"capabilities"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
@@ -84,6 +92,11 @@ func ListModels(ctx context.Context, cfg providers.RuntimeConfig) ([]string, err
 	for _, item := range payload.Data {
 		if id := strings.TrimSpace(item.ID); id != "" {
 			metadata := providers.ModelMetadataRegistration{ContextWindow: item.MaxInputTokens, MaxOutputTokens: item.MaxTokens}
+			if item.Capabilities != nil {
+				metadata.ImageInput = item.Capabilities.ImageInput.Supported
+				metadata.ReasoningEffort = item.Capabilities.Thinking.Supported
+				metadata.ReasoningEfforts = item.Capabilities.efforts()
+			}
 			providers.RegisterModelMetadata(cfg.ProviderID, id, metadata)
 			models = append(models, id)
 		}
@@ -94,6 +107,30 @@ func ListModels(ctx context.Context, cfg providers.RuntimeConfig) ([]string, err
 	return models, nil
 }
 
+// modelCapabilities is the part of a listed model's capabilities the adapter
+// reads; a field the server leaves out stays unknown.
+type modelCapabilities struct {
+	ImageInput supportFlag                `json:"image_input"`
+	Thinking   supportFlag                `json:"thinking"`
+	Effort     map[string]json.RawMessage `json:"effort"`
+}
+
+type supportFlag struct {
+	Supported *bool `json:"supported"`
+}
+
+// efforts lists the effort levels the model supports, in increasing order.
+func (c modelCapabilities) efforts() []string {
+	var efforts []string
+	for _, level := range []string{providers.ReasoningEffortLow, providers.ReasoningEffortMedium, providers.ReasoningEffortHigh, providers.ReasoningEffortXHigh} {
+		var flag supportFlag
+		if json.Unmarshal(c.Effort[level], &flag) == nil && flag.Supported != nil && *flag.Supported {
+			efforts = append(efforts, level)
+		}
+	}
+	return efforts
+}
+
 func (r *Runtime) Generate(ctx context.Context, request providers.Request) (providers.Response, error) {
 	payload := anthropicRequest{
 		Model:     r.Model,
@@ -102,6 +139,7 @@ func (r *Runtime) Generate(ctx context.Context, request providers.Request) (prov
 	if err := encodeRequest(&payload, request); err != nil {
 		return providers.Response{}, err
 	}
+	r.requestThinking(&payload)
 	if providers.TextStreamFromContext(ctx) != nil {
 		payload.Stream = true
 	}
@@ -109,7 +147,15 @@ func (r *Runtime) Generate(ctx context.Context, request providers.Request) (prov
 	if rejectsThinking(err) && stripThinking(payload.Messages) {
 		// Until the prompt prefix is stable, a replayed signature can fail
 		// verification; the request is still valid without thinking.
-		return r.send(ctx, payload)
+		response, err = r.send(ctx, payload)
+	}
+	if rejectsThinking(err) && payload.Thinking != nil {
+		// An Anthropic-compatible server that rejects the thinking fields
+		// gets requests without them from now on.
+		payload.Thinking, payload.Output = nil, nil
+		if response, err = r.send(ctx, payload); err == nil {
+			r.thinkingRejected.Store(true)
+		}
 	}
 	return response, err
 }
@@ -132,6 +178,9 @@ func (r *Runtime) send(ctx context.Context, payload anthropicRequest) (providers
 	httpReq.Header.Set("Accept", "application/json")
 	if payload.Stream {
 		httpReq.Header.Set("Accept", "text/event-stream")
+	}
+	if payload.Thinking != nil && payload.Thinking.Type == "enabled" && len(payload.Tools) > 0 {
+		httpReq.Header.Set("anthropic-beta", interleavedThinkingBeta)
 	}
 
 	httpRes, err := r.Client.Do(httpReq)
@@ -226,16 +275,6 @@ func (d anthropicErrorDetail) String() string {
 
 type anthropicErrorEnvelope struct {
 	Error anthropicErrorDetail `json:"error"`
-}
-
-// rejectsThinking reports a bad request about replayed thinking or its signature.
-func rejectsThinking(err error) bool {
-	var apiErr *providers.APIError
-	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest {
-		return false
-	}
-	message := strings.ToLower(apiErr.Message)
-	return strings.HasPrefix(message, "invalid_request_error") && (strings.Contains(message, "thinking") || strings.Contains(message, "signature"))
 }
 
 func anthropicResponseError(statusCode int, body []byte, header http.Header) error {

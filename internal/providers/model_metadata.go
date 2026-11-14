@@ -87,6 +87,9 @@ func ResolveModelMetadata(providerID string, providerType string, modelID string
 		ImageInput:      resolveStaticImageInput(providerID, policy.Type, modelID, policy.Capabilities.ImageInput),
 		ReasoningEffort: policy.Capabilities.ReasoningEffort,
 	}
+	if policy.Type == TypeAnthropic {
+		capabilities.ReasoningEffort = AnthropicThinkingFor(modelID) != AnthropicThinkingNone
+	}
 	learned, learnedOK := lookupLearnedMetadata(providerID, modelID)
 	if learnedOK {
 		capabilities = applyLearnedCapabilities(capabilities, learned)
@@ -94,7 +97,7 @@ func ResolveModelMetadata(providerID string, providerType string, modelID string
 
 	reasoningEfforts := cleanReasoningEfforts(learned.ReasoningEfforts)
 	if len(reasoningEfforts) == 0 {
-		reasoningEfforts = reasoningEffortsForProviderModel(providerID, modelID, capabilities)
+		reasoningEfforts = reasoningEffortsForProviderModel(providerID, policy.Type, modelID, capabilities)
 	}
 	if len(reasoningEfforts) == 0 {
 		capabilities.ReasoningEffort = false

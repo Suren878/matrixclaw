@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Claude thinks.** The native Anthropic provider now asks Claude to think
+  at the provider's reasoning effort, which settings now offer for Claude
+  models: adaptive thinking with that effort on Claude 4.6 and later (xhigh
+  from 4.7), a thinking budget on Claude 3.7 to 4.5. Thinking text comes back
+  summarized. An Anthropic-compatible server that rejects the thinking fields
+  is sent requests without them.
+
 ## v0.2.4
 
 - **Choose the image generator in chat.** The assistant asks for an image
