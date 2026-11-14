@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Suren878/matrixclaw/internal/agent"
 	"github.com/Suren878/matrixclaw/internal/core"
 )
 
@@ -136,10 +137,12 @@ func traceMeta(trace core.RunTrace) string {
 
 func traceStepTitle(step core.TraceStep) string {
 	switch step.StopReason {
-	case "compact":
+	case agent.CompactStopReason:
 		return "Summary · " + step.Model
 	case core.ReviewStopReason:
 		return "Review · " + step.Model
+	case agent.FallbackStopReason:
+		return "Fallback · left " + step.Model
 	}
 	return fmt.Sprintf("Step %d · %s", step.Step, step.Model)
 }

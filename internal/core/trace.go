@@ -27,8 +27,9 @@ type RunTrace struct {
 	Subagents   []TraceSubagent   `json:"subagents,omitempty"`
 }
 
-// TraceStep is one model generation: Reply quotes what it streamed and Calls
-// are the tool calls journaled after it, in call order.
+// TraceStep is one model generation, or a fallback row naming the model a run
+// left: Reply quotes what it streamed and Calls are the tool calls journaled
+// after it, in call order.
 type TraceStep struct {
 	RunStep
 	StartedAt time.Time   `json:"started_at"`
@@ -169,12 +170,16 @@ func (t *RunTrace) readMessages(messages []transcript.Message) {
 	}
 }
 
-// stepBefore is the index of the last generation, not a summary or review,
-// recorded at or before at; -1 when there is none.
+// stepBefore is the index of the last generation, not a summary, review or
+// fallback row, recorded at or before at; -1 when there is none.
 func (t *RunTrace) stepBefore(at time.Time) int {
 	found := -1
 	for i, step := range t.Steps {
-		if step.StopReason != agent.CompactStopReason && step.StopReason != ReviewStopReason && !step.CreatedAt.After(at) {
+		switch step.StopReason {
+		case agent.CompactStopReason, ReviewStopReason, agent.FallbackStopReason:
+			continue
+		}
+		if !step.CreatedAt.After(at) {
 			found = i
 		}
 	}

@@ -95,7 +95,8 @@ recent runs, and `GET /v1/runs/{id}/trace` returns it. It is a read model over
   unknown), stop reason, retries with the error kind of the last failed
   attempt, the reply it streamed, and the tool calls journaled after it with
   their input, result status, result and how long the tool ran;
-- summary steps (`compact`) and the summary boundaries with the prompt
+- summary steps (`compact`), fallback rows naming the model a run left, and
+  the summary boundaries with the prompt
   estimates around them;
 - engine notes: loop-guard warnings, budget and output-limit notes,
   completion checks;
