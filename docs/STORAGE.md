@@ -54,7 +54,12 @@ external agent's permissions follow its session; `004` adds
 their client's capabilities and delivery address, marking existing Telegram
 jobs as receiving deliveries, and drops the unread
 `skill_plugin_mcp_candidates`; `007` adds `memories.pending`, marking the
-memory suggestions of session reviews); the database records in
+memory suggestions of session reviews; `008` adds `memories.description`
+and `used_at` and the search table `memory_fts`, filled from the existing
+entries; `009` adds `runs.role` and `session_inputs.role`, marking runs
+that answered a reply-once address as guest runs and every other earlier
+run as the owner's, and `session_files`, the file versions each session
+saw); the database records in
 `PRAGMA user_version` how many migrations it has applied. Each migration is applied once and in order, to a new
 database too. A database newer than the binary is refused.
 Upgrades are one-way. Back up before upgrading (the daemon may keep running):
@@ -96,7 +101,8 @@ Tables:
 
 | Area | Tables |
 |---|---|
-| Sessions | `sessions`, `messages` (ordered by `seq`), `message_fts` (search), `client_bindings`, `session_inputs` (queued and steer messages), `memories` |
+| Sessions | `sessions`, `messages` (ordered by `seq`), `message_fts` (search), `client_bindings`, `session_inputs` (queued and steer messages), `session_files` (file versions the file tools check) |
+| Memory | `memories`, `memory_fts` (search; see [MEMORY.md](MEMORY.md)) |
 | Runs | `runs`, `run_steps` (one row per model generation), `run_checkpoints`, `run_wakeups` |
 | Approvals and rules | `approvals`, `permission_rules` |
 | Per-session engine state | `session_budgets`, `session_engine_state`, `session_todos`, `session_goals` |
