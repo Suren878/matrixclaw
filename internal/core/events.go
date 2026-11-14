@@ -36,6 +36,8 @@ type ContextUsage struct {
 	SessionID     string `json:"session_id"`
 	TokenEstimate int    `json:"token_estimate"`
 	WindowTokens  int    `json:"window_tokens,omitempty"`
+	// CostUSD is what the session with its subagents has cost so far.
+	CostUSD float64 `json:"cost_usd,omitempty"`
 }
 
 // SubscribeEvents streams the session's events (every session's for an empty

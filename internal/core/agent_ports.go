@@ -37,7 +37,7 @@ func (s coreSink) Emit(event agent.Event) {
 		activity := RunActivity{RunID: event.RunID, Activity: string(event.Activity), ToolName: event.ToolName, Reasoning: event.Reasoning}
 		s.c.publishEvent(events.Event{Type: EventRunActivity, SessionID: event.SessionID, RunID: event.RunID, Payload: activity})
 	case agent.EventContextMeasured:
-		s.c.publishContextUsage(ContextUsage{SessionID: event.SessionID, TokenEstimate: event.ContextTokens, WindowTokens: event.WindowTokens}, event.RunID)
+		s.c.publishContextUsage(ContextUsage{SessionID: event.SessionID, TokenEstimate: event.ContextTokens, WindowTokens: event.WindowTokens, CostUSD: s.c.sessionCost(context.Background(), event.SessionID)}, event.RunID)
 	}
 }
 

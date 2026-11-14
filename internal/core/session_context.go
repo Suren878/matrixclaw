@@ -51,6 +51,8 @@ type ContextReport struct {
 	Blocks            []ContextBlock   `json:"blocks"`
 	LastProviderUsage *providers.Usage `json:"last_provider_usage,omitempty"`
 	Compact           ContextCompact   `json:"compact"`
+	// CostUSD is what the session with its subagents has cost so far.
+	CostUSD float64 `json:"cost_usd,omitempty"`
 }
 
 type ContextCompact struct {
@@ -234,6 +236,7 @@ func (c *Core) contextReportForSession(ctx context.Context, session Session, win
 	}
 	report := c.contextReport(session.ID, c.contextBase(ctx, turn, window.Messages), window)
 	report.WindowTokens = c.sessionContextWindowTokens(session)
+	report.CostUSD = c.sessionCost(ctx, session.ID)
 	limit := agent.ContextLimit(model, report.WindowTokens, 0)
 	if agentcontext.SummaryDue(report.TokenEstimate, limit) {
 		report.Compact = ContextCompact{Recommended: true, Reason: fmt.Sprintf("estimated context has reached %d%% of the model's usable window; compact before continuing", agentcontext.SummaryPercent)}

@@ -74,6 +74,16 @@ func (c *Core) spendReport(ctx context.Context, root *Session) (SpendReport, err
 	return report, nil
 }
 
+// sessionCost is the priced spend of a session with its subagents; a failed
+// read is logged and counts as nothing.
+func (c *Core) sessionCost(ctx context.Context, sessionID string) float64 {
+	spent, err := c.store.SpentUSD(ctx, UsageFilter{SessionID: sessionID})
+	if err != nil {
+		log.Printf("core: read the cost of session %q: %v", sessionID, err)
+	}
+	return spent
+}
+
 // coreSpend checks a run's spend limits: its top-level session's (subagent
 // spend counts there) and the daemon's per day.
 type coreSpend struct {

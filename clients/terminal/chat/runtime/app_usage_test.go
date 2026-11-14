@@ -15,9 +15,9 @@ func TestHeaderShowsTheDaemonsContextMeasure(t *testing.T) {
 		t.Fatalf("header = %q", header)
 	}
 
-	deliver(t, m, core.EventContextUpdated, core.ContextUsage{SessionID: "session_1", TokenEstimate: 48_000, WindowTokens: 128_000})
+	deliver(t, m, core.EventContextUpdated, core.ContextUsage{SessionID: "session_1", TokenEstimate: 48_000, WindowTokens: 128_000, CostUSD: 0.4213})
 
-	if header := strings.SplitN(ansi.Strip(m.viewContent()), "\n", 2)[0]; !strings.Contains(header, "Context: ~48k / 128k") {
+	if header := strings.SplitN(ansi.Strip(m.viewContent()), "\n", 2)[0]; !strings.Contains(header, "Context: ~48k / 128k · $0.42 · gpt-test") {
 		t.Fatalf("header after context.updated = %q", header)
 	}
 }

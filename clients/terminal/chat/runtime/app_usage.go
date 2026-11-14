@@ -9,8 +9,8 @@ import (
 )
 
 // contextUsageText is the header's context line: the session goal, the
-// daemon's measure of the session's context, then the session's model and
-// provider.
+// daemon's measure of the session's context and its cost so far, then the
+// session's model and provider.
 func (m *appModel) contextUsageText() string {
 	snapshot := m.state()
 	if snapshot.Session() == nil || snapshot.Context() == nil {
@@ -21,6 +21,9 @@ func (m *appModel) contextUsageText() string {
 		parts = append(parts, goal)
 	}
 	parts = append(parts, formatHeaderContextUsage(*snapshot.Context()))
+	if cost := snapshot.Context().CostUSD; cost > 0 {
+		parts = append(parts, core.FormatUSD(cost))
+	}
 	provider, model := m.currentSessionLLM()
 	for _, part := range []string{model, provider} {
 		if part != "" {
