@@ -30,7 +30,7 @@ func (r remoteTool) Execute(context.Context, tools.Call) (tools.Result, error) {
 func TestALoadedMCPToolJoinsTheEndOfTheToolListAndAsksLikeAnyOther(t *testing.T) {
 	t.Parallel()
 	app, db, _, dir := permissionCore(t, core.Config{})
-	executors := append(tools.CoreExecutors(), core.ToolSearchExecutors(app)...)
+	executors := append(tools.CoreExecutors(nil), core.ToolSearchExecutors(app)...)
 	executors = append(executors, remoteTool{"mcp_docs_alpha"}, remoteTool{"mcp_docs_beta"}, remoteTool{"mcp_docs_gamma"})
 	app.SetTools(tools.NewRegistry(executors...))
 	app.SetTuning(core.Tuning{ToolSearchPercent: 1})
@@ -94,7 +94,7 @@ func TestALoadedMCPToolJoinsTheEndOfTheToolListAndAsksLikeAnyOther(t *testing.T)
 func TestMCPToolsWithinTheirShareOfTheWindowAreOfferedWhole(t *testing.T) {
 	t.Parallel()
 	app, db, _, dir := permissionCore(t, core.Config{})
-	app.SetTools(tools.NewRegistry(append(append(tools.CoreExecutors(), core.ToolSearchExecutors(app)...), remoteTool{"mcp_docs_alpha"})...))
+	app.SetTools(tools.NewRegistry(append(append(tools.CoreExecutors(nil), core.ToolSearchExecutors(app)...), remoteTool{"mcp_docs_alpha"})...))
 	var offered []string
 	app.SetSessionLLMs(recoveryLLMs{runtime: generationRuntimeFunc(func(_ context.Context, request providers.Request) (providers.Response, error) {
 		for _, tool := range request.Tools {
@@ -114,7 +114,7 @@ func TestMCPToolsWithinTheirShareOfTheWindowAreOfferedWhole(t *testing.T) {
 func TestPlanModeBlocksALoadedMCPToolAsItBlocksAnOfferedOne(t *testing.T) {
 	t.Parallel()
 	app, db, _, dir := permissionCore(t, core.Config{})
-	app.SetTools(tools.NewRegistry(append(append(tools.CoreExecutors(), core.ToolSearchExecutors(app)...), remoteTool{"mcp_docs_alpha"}, remoteTool{"mcp_docs_beta"})...))
+	app.SetTools(tools.NewRegistry(append(append(tools.CoreExecutors(nil), core.ToolSearchExecutors(app)...), remoteTool{"mcp_docs_alpha"}, remoteTool{"mcp_docs_beta"})...))
 	app.SetTuning(core.Tuning{ToolSearchPercent: 1})
 	var results []string
 	calls := 0

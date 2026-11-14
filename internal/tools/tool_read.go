@@ -57,7 +57,7 @@ func (e *readExecutor) Spec() Spec {
 	return coreDefinitionSpec(readToolName)
 }
 
-func (e *readExecutor) Execute(_ context.Context, call Call) (Result, error) {
+func (e *readExecutor) Execute(ctx context.Context, call Call) (Result, error) {
 	var params ReadParams
 	if err := json.Unmarshal(call.Args, &params); err != nil {
 		return Result{}, InvalidArgs(readToolName, err)
@@ -114,7 +114,7 @@ func (e *readExecutor) Execute(_ context.Context, call Call) (Result, error) {
 		return Result{}, fmt.Errorf("read %s: %w", path, err)
 	}
 	if page.scanned {
-		e.files.saw(call.SessionID, policy.RealPath, fileVersion{size: sum.n, sum: sum.hash.Sum64(), at: time.Now()})
+		e.files.saw(ctx, call.SessionID, policy.RealPath, FileState{Size: sum.n, Hash: sum.hash.Sum64(), SeenAt: time.Now()})
 		meta.TotalLines = page.lines
 	}
 	switch {

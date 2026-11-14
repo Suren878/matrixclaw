@@ -36,7 +36,7 @@ flowchart LR
 | `internal/daemonclient` | Go client of the API, used by every Go client |
 | `internal/controlplane` | slash commands and screens for the terminal and Telegram |
 | `internal/core` | sessions, messages, runs, approvals, tasks, subagents, deliveries, external-agent runs; the engine's port adapters |
-| `internal/memory` | persistent memory entries and suggestions, the prompt's memory section and the `memory` tool |
+| `internal/memory` | persistent memory entries and suggestions, the prompt's memory index and the `memory` tool (see [MEMORY.md](MEMORY.md)) |
 | `internal/agent` | the native agent engine (below) |
 | `internal/transcript` | message, part, finish and origin types shared by core, store, api and agent |
 | `internal/events` | the live event bus: numbered events, per-session fan-out, the replay ring |
@@ -105,8 +105,11 @@ servers and closes external agents and modules.
   runs unattended (`core.RunsUnattended`: full_auto or external agent). Reads
   stay open. Only the owner creates a session with an external agent or a
   permission mode, global permission rules and a goal's check command are
-  owner-only, and guests keep no rules. Core knows nothing of roles. Clients only hide what the daemon would
-  refuse.
+  owner-only, and guests keep no rules. Core knows no roles of requests; it
+  keeps the role of the message a run answers (`Run.Role`, inherited by runs
+  nobody sent), which limits `session_search` to the run's own session for
+  members and guests ([MEMORY.md](MEMORY.md)). Clients only hide what the
+  daemon would refuse.
 - `writeError` is the one error answer: the status of the first sentinel the
   error wraps (`core.ErrNotFound` 404, `core.ErrInvalidInput` 400, ...), else
   the status a handler gave it with `withStatus`, else 500.
@@ -345,6 +348,11 @@ changes), so the cached prefix survives between runs.
   The top is the home directory when the working directory lies under it,
   else the git root, else the working directory. 32 KiB in total; later files
   are cut or left out with a note.
+- Top-level runs get the memory index: one line per entry within 8 KiB,
+  the project's entries first, then the most recently used or changed,
+  listed in a fixed order so it changes only when the entries do; the model
+  reads entries in full on demand. Memory changed during a run goes into the
+  context note as the entries that changed ([MEMORY.md](MEMORY.md)).
 - The context note starts with the run context, read once when the run
   starts: the date in `daemon.timezone`, the client, the permission mode, the
   shell sandbox when commands are confined and, for coding runs, the git
@@ -462,8 +470,9 @@ provider and model.
   over ask over allow, and a preset's deny rule over stored allow rules. A
   rule names its tool or a tool listed in `Spec.CoveredBy` (`read` rules cover
   `grep`, `glob`, `ls`, `repo_map` and `lsp`; `edit` rules cover `apply_patch`).
-  `permission.Builtin` (`memory: list` = allow) is in every preset and cannot
-  be deleted; a stored ask/deny rule on `memory` still wins. The same check
+  `permission.Builtin` (`memory: list`, `read` and `search` = allow) is in
+  every preset and cannot be deleted; a stored ask/deny rule on `memory` still
+  wins. The same check
   covers runs, the tools API, voice and the MCP server.
 - A call that reaches several subjects (`tools.SubjectsProvider`: each file of
   a patch) meets the rules for each (`permission.EvaluateEach`): any deny
@@ -473,7 +482,7 @@ provider and model.
   and runs read-only bash without asking. A call changes nothing when its
   tool is read-only or the tool says so for this call
   (`tools.ReadOnlyCaller`: bash passing the read-only subagent's check, an
-  `agent` call with `readonly`, `memory` list). `todo_write` and searches run
+  `agent` call with `readonly`, `memory` list, read or search). `todo_write` and searches run
   as usual. `exit_plan_mode {plan}`, offered only in plan mode, always asks:
   the approval shows the plan, approving switches the session to
   `accept_edits` and the same run carries on (whatever mode the session had
@@ -549,12 +558,12 @@ provider and model.
   about 2048 tokens; `focus_files` and `focus_symbols` steer the ranking.
   Tags are cached in memory per file by size and modification time
   ([REPO_MAP.md](REPO_MAP.md)).
-- File state (`tools/file_ledger.go`): one in-memory ledger shared by `read`
-  and the file-changing tools holds, per session, the xxh3 hash of each
-  file the session read (any part) or wrote. Changing an existing file the
-  session has not seen, or that changed since, is refused, in the preview too,
-  so nobody is asked. New files need no read. The ledger is not persisted:
-  after a daemon restart the model reads a file again before changing it.
+- File state (`tools/file_ledger.go`): `read` and the file-changing tools
+  record, per session, the size and xxh3 hash of each file the session read
+  (any part) or wrote, in the store's `session_files` (`tools.FileStates`),
+  so the record survives a daemon restart and goes with its session.
+  Changing an existing file the session has not seen, or that changed since,
+  is refused, in the preview too, so nobody is asked. New files need no read.
   Calls without a session are not checked.
 - Edits (`tools/editmatch.go`) match byte for byte, then ignoring indentation
   (the new text moves to the file's indentation), surrounding whitespace, and

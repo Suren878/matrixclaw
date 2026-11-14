@@ -76,7 +76,7 @@ func decodeParameters(t *testing.T, raw json.RawMessage) map[string]any {
 func registeredToolDefinitions(t *testing.T) []providers.ToolDefinition {
 	t.Helper()
 	app := core.New(core.Config{})
-	registry := tools.NewRegistry(append(tools.CoreExecutors(),
+	registry := tools.NewRegistry(append(tools.CoreExecutors(nil),
 		automation.NewReminderTool(nil),
 		automation.NewScheduledAITaskTool(nil),
 		deliverymodule.NewSendFileTool(nil, nil),

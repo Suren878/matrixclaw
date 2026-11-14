@@ -108,6 +108,7 @@ type TodoStore interface {
 
 type SearchStore interface {
 	SearchMessages(ctx context.Context, filter SearchFilter) ([]SearchResult, error)
+	ListConversationAround(ctx context.Context, sessionID string, seq int64, before int, after int) ([]transcript.Message, error)
 }
 
 type ApprovalStore interface {

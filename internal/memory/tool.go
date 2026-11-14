@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Suren878/matrixclaw/internal/permission"
 	"github.com/Suren878/matrixclaw/internal/textutil"
@@ -13,8 +14,8 @@ import (
 
 const toolName = "memory"
 
-// NewTool is the memory tool: models list entries and suggest changes,
-// which ask the user.
+// NewTool is the memory tool: models list, read and search entries and
+// suggest changes, which ask the user.
 func NewTool(service *Service) tools.Executor {
 	return &tool{service: service}
 }
@@ -26,7 +27,7 @@ type tool struct {
 func (t *tool) Spec() tools.Spec {
 	return tools.Spec{
 		ID:              toolName,
-		Description:     "Persistent notes shown to you at the start of every later run. Save durable facts that will matter again: the user's preferences, project conventions, build and test commands, decisions and their reasons. Do not save task progress, secrets, or what the repository's own docs already say. action is list (the default; never asks), add, replace or remove; replace and remove need the id from list. Changes ask for the user's approval unless the session's permission mode lets them run.",
+		Description:     "Persistent notes kept across runs. Every run starts with an index of them, one line per entry; read an entry in full when its line is not enough, and search when the index says more entries are not listed or you need a fact it may hold. Save durable facts that will matter again: the user's preferences, project conventions, build and test commands, decisions and their reasons. Do not save task progress, secrets, or what the repository's own docs already say. Give each new entry a description: one line saying what it holds, which the index shows. action is list (the default), read, search, add, replace or remove; list, read and search never ask. read, replace and remove need the entry's id. Changes ask for the user's approval unless the session's permission mode lets them run.",
 		Effect:          tools.EffectMutation,
 		Asks:            true,
 		Namespace:       "core.memory",
@@ -36,13 +37,15 @@ func (t *tool) Spec() tools.Spec {
 }
 
 type toolInput struct {
-	Action     string `json:"action"`
-	ID         string `json:"id"`
-	Scope      string `json:"scope"`
-	Key        string `json:"key"`
-	Content    string `json:"content"`
-	WorkingDir string `json:"working_dir"`
-	Limit      int    `json:"limit"`
+	Action      string `json:"action"`
+	ID          string `json:"id"`
+	Query       string `json:"query"`
+	Scope       string `json:"scope"`
+	Key         string `json:"key"`
+	Description string `json:"description"`
+	Content     string `json:"content"`
+	WorkingDir  string `json:"working_dir"`
+	Limit       int    `json:"limit"`
 }
 
 // readInput reads a memory call; no action is list and no directory the call's.
@@ -66,7 +69,7 @@ func readInput(call tools.Call) (toolInput, error) {
 }
 
 // PermissionSubject is the call's action, so rules (and the built-in
-// "memory: list") can let reading run while changes ask.
+// "memory: list", "read" and "search") can let reading run while changes ask.
 func (t *tool) PermissionSubject(call tools.Call) permission.Subject {
 	input, err := readInput(call)
 	if err != nil {
@@ -75,10 +78,10 @@ func (t *tool) PermissionSubject(call tools.Call) permission.Subject {
 	return permission.Subject{Kind: permission.KindName, Value: input.Action}
 }
 
-// ReadsOnly reports whether the call only lists memory.
+// ReadsOnly reports whether the call only lists, reads or searches memory.
 func (t *tool) ReadsOnly(call tools.Call) bool {
 	input, err := readInput(call)
-	return err == nil && input.Action == "list"
+	return err == nil && (input.Action == "list" || input.Action == "read" || input.Action == "search")
 }
 
 func (t *tool) Preview(_ context.Context, call tools.Call) (tools.ApprovalRequest, error) {
@@ -87,6 +90,10 @@ func (t *tool) Preview(_ context.Context, call tools.Call) (tools.ApprovalReques
 	switch input.Action {
 	case "list":
 		description = "List Matrixclaw memory"
+	case "read":
+		description = "Read Matrixclaw memory " + strings.TrimSpace(input.ID)
+	case "search":
+		description = "Search Matrixclaw memory"
 	case "add":
 		description = "Add Matrixclaw memory"
 	case "replace":
@@ -103,20 +110,33 @@ func (t *tool) Execute(ctx context.Context, call tools.Call) (tools.Result, erro
 		return tools.Result{}, err
 	}
 	switch input.Action {
-	case "list":
-		entries, err := t.service.List(ctx, Filter{Scope: Scope(input.Scope), WorkingDir: input.WorkingDir, Limit: input.Limit})
+	case "list", "search":
+		if input.Action == "search" && strings.TrimSpace(input.Query) == "" {
+			return errorResult(fmt.Errorf("%w: search needs a query", ErrInvalidInput)), nil
+		}
+		query := ""
+		if input.Action == "search" {
+			query = input.Query
+		}
+		entries, err := t.service.List(ctx, Filter{Scope: Scope(input.Scope), WorkingDir: input.WorkingDir, Query: query, Limit: input.Limit})
 		if err != nil {
 			return errorResult(err), nil
 		}
 		return tools.Result{Content: formatEntries(entries), Metadata: entries, Status: tools.ResultStatusSuccess}, nil
+	case "read":
+		entry, err := t.service.Read(ctx, input.ID)
+		if err != nil {
+			return errorResult(err), nil
+		}
+		return tools.Result{Content: formatEntry(entry), Metadata: entry, Status: tools.ResultStatusSuccess}, nil
 	case "add":
-		entry, err := t.service.Create(ctx, Entry{Scope: Scope(input.Scope), Key: input.Key, Content: input.Content, WorkingDir: input.WorkingDir})
+		entry, err := t.service.Create(ctx, Entry{Scope: Scope(input.Scope), Key: input.Key, Description: input.Description, Content: input.Content, WorkingDir: input.WorkingDir})
 		if err != nil {
 			return errorResult(err), nil
 		}
 		return tools.Result{Content: "Memory added: " + entry.ID, Metadata: entry, Status: tools.ResultStatusSuccess}, nil
 	case "replace":
-		entry, err := t.service.Update(ctx, Entry{ID: input.ID, Scope: Scope(input.Scope), Key: input.Key, Content: input.Content, WorkingDir: input.WorkingDir})
+		entry, err := t.service.Update(ctx, Entry{ID: input.ID, Scope: Scope(input.Scope), Key: input.Key, Description: input.Description, Content: input.Content, WorkingDir: input.WorkingDir})
 		if err != nil {
 			return errorResult(err), nil
 		}
@@ -128,7 +148,7 @@ func (t *tool) Execute(ctx context.Context, call tools.Call) (tools.Result, erro
 		return tools.Result{Content: "Memory removed: " + strings.TrimSpace(input.ID), Status: tools.ResultStatusSuccess}, nil
 	default:
 		return tools.Result{
-			Content: "Unsupported memory action. Use list, add, replace, or remove.",
+			Content: "Unsupported memory action. Use list, read, search, add, replace, or remove.",
 			Status:  tools.ResultStatusError,
 		}, nil
 	}
@@ -138,35 +158,44 @@ func errorResult(err error) tools.Result {
 	return tools.Result{Content: err.Error(), Status: tools.ResultStatusError}
 }
 
+// formatEntries lists entries by their index lines, each followed by the
+// start of its content when the line shows its description.
 func formatEntries(entries []Entry) string {
 	if len(entries) == 0 {
 		return "No memory entries."
 	}
-	lines := make([]string, 0, len(entries)+1)
+	lines := make([]string, 0, 2*len(entries)+1)
 	lines = append(lines, "Memory entries:")
 	for _, entry := range entries {
-		label := strings.TrimSpace(string(entry.Scope))
-		if label == "" {
-			label = string(ScopeGlobal)
+		lines = append(lines, indexLine(entry))
+		if entry.Description != "" {
+			lines = append(lines, "  "+textutil.Clip(strings.Join(strings.Fields(entry.Content), " "), 240, "..."))
 		}
-		if strings.TrimSpace(entry.Key) != "" {
-			label += "/" + strings.TrimSpace(entry.Key)
-		}
-		lines = append(lines, fmt.Sprintf("- %s [%s]: %s", entry.ID, label, textutil.Clip(strings.Join(strings.Fields(entry.Content), " "), 240, "...")))
 	}
+	return strings.Join(lines, "\n")
+}
+
+func formatEntry(entry Entry) string {
+	lines := []string{summaryLine(entry)}
+	if entry.WorkingDir != "" {
+		lines = append(lines, "Project: "+entry.WorkingDir)
+	}
+	lines = append(lines, "Updated: "+entry.UpdatedAt.Format(time.DateOnly), "", entry.Content)
 	return strings.Join(lines, "\n")
 }
 
 var toolSchema = json.RawMessage(`{
   "type": "object",
   "properties": {
-    "action": {"type": "string", "enum": ["list", "add", "replace", "remove"], "description": "What to do; list when omitted."},
-    "id": {"type": "string", "description": "The entry to replace or remove, as list shows it."},
+    "action": {"type": "string", "enum": ["list", "read", "search", "add", "replace", "remove"], "description": "What to do; list when omitted."},
+    "id": {"type": "string", "description": "The entry to read, replace or remove, as the index shows it."},
+    "query": {"type": "string", "description": "For search: words to find in the entries' keys, descriptions and content."},
     "scope": {"type": "string", "enum": ["global", "user", "project"], "description": "user: about the user; project: only for runs in one working directory; global: everything else."},
     "key": {"type": "string", "description": "A short label for the entry."},
-    "content": {"type": "string", "description": "The note itself, for add and replace: one self-contained fact."},
+    "description": {"type": "string", "description": "For add and replace: one line of at most 200 characters saying what the entry holds, shown in the index."},
+    "content": {"type": "string", "description": "The note itself, for add and replace: one self-contained fact or a few closely related ones."},
     "working_dir": {"type": "string", "description": "The project directory of a project entry; defaults to the current working directory."},
-    "limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Maximum entries list returns."}
+    "limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Maximum entries list and search return."}
   },
   "additionalProperties": false
 }`)

@@ -126,6 +126,7 @@ func Run(ctx context.Context) error {
 			return reloadImageChoice(ctx)
 		},
 		app:        app,
+		files:      sqliteStore,
 		memory:     memories,
 		automation: automationService,
 		runtime:    localRuntime,

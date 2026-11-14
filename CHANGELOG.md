@@ -62,6 +62,27 @@
   An older binary refuses a setup.json with any of them set ("unknown keys");
   remove them before downgrading. OAuth tokens in `mcp-oauth.json` are
   ignored by older binaries.
+- **Memory past 20 entries.** The prompt now carries an index of memory, one
+  line per entry (id, scope and key, a short description), within 8 KiB: the
+  project's entries first, then the most recently used or changed. The model
+  reads an entry in full with `memory` `read` and finds the rest with
+  `search`; neither asks. Entries get a one-line `description`, shown on
+  `/memory` too. A run in a subdirectory of a project sees that project's
+  entries, and a run without a working directory no longer sees every
+  project's. The index keeps a fixed order, so the provider's prompt cache
+  survives between runs. See [docs/MEMORY.md](docs/MEMORY.md).
+- **`session_search` searches what was said.** Matches leave out tool output,
+  tool-call steps, engine notes, summaries and subagent sessions; they can be
+  narrowed by working directory and date, and `message_id` reads the
+  conversation around a match. A member's or guest's run (a Telegram guest or
+  inline answer among them) searches only its own session; before, any run
+  could search every session. Runs record the role they act for.
+- **No re-reads after a restart.** The versions of the files a session read or
+  wrote are kept in the database, so editing a file read before a daemon
+  restart no longer asks for another read; a file changed outside since is
+  still refused.
+- The database gains migrations 008 and 009 (memory search and descriptions;
+  run roles and the file versions). Back up before upgrading.
 
 ## v0.2.4
 

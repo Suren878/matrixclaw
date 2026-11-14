@@ -38,6 +38,7 @@ func (s *Server) handleMessageCreate(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
+	input.Role = roleOf(r)
 	result, err := s.Core.AcceptRun(r.Context(), input)
 	if err != nil {
 		writeAcceptRunError(w, result, err)

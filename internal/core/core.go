@@ -107,7 +107,8 @@ type SkillsPromptContextProvider interface {
 type Memory interface {
 	List(ctx context.Context, filter memory.Filter) ([]memory.Entry, error)
 	Create(ctx context.Context, entry memory.Entry) (memory.Entry, error)
-	PromptContext(ctx context.Context, workingDir string) (string, error)
+	Index(ctx context.Context, workingDir string) (memory.Index, error)
+	Changes(ctx context.Context, workingDir string, index memory.Index) (string, error)
 }
 
 type RuntimeStatusContextRequest struct {

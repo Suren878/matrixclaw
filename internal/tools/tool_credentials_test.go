@@ -41,7 +41,7 @@ func executeReadForTest(t *testing.T, path string, workingDir string) Result {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := NewRegistry(CoreExecutors()...).Execute(context.Background(), readToolName, Call{WorkingDir: workingDir, Args: args})
+	result, err := NewRegistry(CoreExecutors(nil)...).Execute(context.Background(), readToolName, Call{WorkingDir: workingDir, Args: args})
 	if err != nil {
 		t.Fatal(err)
 	}

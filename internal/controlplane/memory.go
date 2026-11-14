@@ -1,10 +1,12 @@
 package controlplane
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"github.com/Suren878/matrixclaw/internal/memory"
 	"strings"
+
+	"github.com/Suren878/matrixclaw/internal/memory"
 )
 
 // A scope to list is the value of /memory.
@@ -43,14 +45,7 @@ func memoryInfoData(entries []memory.Entry) InfoData {
 	rows := make([]InfoRow, 0, len(entries)+1)
 	rows = append(rows, InfoRow{Label: "Entries", Value: fmt.Sprintf("%d", len(entries))})
 	for _, entry := range entries {
-		label := string(entry.Scope)
-		if strings.TrimSpace(entry.Key) != "" {
-			label += "/" + strings.TrimSpace(entry.Key)
-		}
-		if label == "" {
-			label = string(memory.ScopeGlobal)
-		}
-		rows = append(rows, InfoRow{Label: label, Value: strings.TrimSpace(entry.Content)})
+		rows = append(rows, InfoRow{Label: memoryLabel(entry), Value: memoryText(entry)})
 	}
 	return InfoData{
 		Title: "Memory",
@@ -65,14 +60,24 @@ func memoryInfoText(entries []memory.Entry) string {
 	}
 	lines := []string{"Memory:"}
 	for _, entry := range entries {
-		label := strings.TrimSpace(string(entry.Scope))
-		if label == "" {
-			label = string(memory.ScopeGlobal)
-		}
-		if strings.TrimSpace(entry.Key) != "" {
-			label += "/" + strings.TrimSpace(entry.Key)
-		}
-		lines = append(lines, fmt.Sprintf("- %s: %s", label, strings.TrimSpace(entry.Content)))
+		lines = append(lines, fmt.Sprintf("- %s: %s", memoryLabel(entry), memoryText(entry)))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// memoryLabel is an entry's scope and key.
+func memoryLabel(entry memory.Entry) string {
+	label := cmp.Or(strings.TrimSpace(string(entry.Scope)), string(memory.ScopeGlobal))
+	if key := strings.TrimSpace(entry.Key); key != "" {
+		label += "/" + key
+	}
+	return label
+}
+
+// memoryText is an entry's description, when it has one, and its content.
+func memoryText(entry memory.Entry) string {
+	if entry.Description == "" {
+		return strings.TrimSpace(entry.Content)
+	}
+	return entry.Description + " — " + strings.TrimSpace(entry.Content)
 }

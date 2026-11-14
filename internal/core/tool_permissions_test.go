@@ -95,7 +95,7 @@ func permissionCore(t *testing.T, cfg core.Config) (*core.Core, *store.SQLiteSto
 		}
 	}
 	bash := &commandTool{}
-	registry := tools.NewRegistry(append(tools.CoreExecutors(), bash, webTool{})...)
+	registry := tools.NewRegistry(append(tools.CoreExecutors(db), bash, webTool{})...)
 	app.SetTools(registry)
 	return app, db, bash, dir
 }
@@ -369,7 +369,7 @@ func (mcpTool) PermissionSubject(tools.Call) permission.Subject {
 func TestAddedRuleForAnMCPToolNamesThatTool(t *testing.T) {
 	t.Parallel()
 	app, db, _, dir := permissionCore(t, core.Config{})
-	app.SetTools(tools.NewRegistry(append(tools.CoreExecutors(), mcpTool{})...))
+	app.SetTools(tools.NewRegistry(append(tools.CoreExecutors(db), mcpTool{})...))
 	session := permissionSession(t, db, "session_mcp", dir, core.PermissionModeDefault, "")
 	rule, err := app.AddPermissionRule(context.Background(), session.ID, core.PermissionRuleRequest{Tool: "mcp_github_create_issue", Effect: permission.Allow, Scope: permission.ScopeSession})
 	if err != nil || rule.String() != "mcp: github__create_issue" {
@@ -516,13 +516,28 @@ func TestAGrantRunsTheCallOnceAndReadsOnlyItsRun(t *testing.T) {
 	}
 }
 
-func TestMemoryListsWithoutAskingAndAsksToChange(t *testing.T) {
+func TestMemoryReadsWithoutAskingAndAsksToChange(t *testing.T) {
 	t.Parallel()
 	app, db, _, dir := permissionCore(t, core.Config{})
-	app.SetTools(tools.NewRegistry(memory.NewTool(memory.New(db, nil))))
+	memories := memory.New(db, nil)
+	app.SetTools(tools.NewRegistry(memory.NewTool(memories)))
 	session := permissionSession(t, db, "session_memory", dir, core.PermissionModeDefault, "")
-	if listed := executeTool(t, app, session.ID, "memory", `{"action":"list"}`); listed.Approval != nil || listed.ToolResultMessage == nil {
-		t.Fatalf("list = %+v", listed)
+	entry, err := memories.Create(context.Background(), memory.Entry{Description: "how tests run", Content: "Run go test ./... before every commit."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for action, args := range map[string]string{
+		"list":   `{"action":"list"}`,
+		"read":   `{"action":"read","id":"` + entry.ID + `"}`,
+		"search": `{"action":"search","query":"commit"}`,
+	} {
+		result := executeTool(t, app, session.ID, "memory", args)
+		if result.Approval != nil || !strings.Contains(resultText(result), entry.ID) {
+			t.Fatalf("%s = %+v", action, result)
+		}
+	}
+	if got := resultText(executeTool(t, app, session.ID, "memory", `{"action":"read","id":"`+entry.ID+`"}`)); !strings.Contains(got, "Run go test ./... before every commit.") {
+		t.Fatalf("read = %q", got)
 	}
 	added := executeTool(t, app, session.ID, "memory", `{"action":"add","scope":"global","content":"likes tea"}`)
 	if added.Approval == nil || added.Approval.Description != "Add Matrixclaw memory" {

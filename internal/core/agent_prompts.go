@@ -5,18 +5,19 @@ import (
 	"log"
 
 	"github.com/Suren878/matrixclaw/internal/agent/prompt"
+	"github.com/Suren878/matrixclaw/internal/memory"
 	"github.com/Suren878/matrixclaw/internal/transcript"
 	"github.com/Suren878/matrixclaw/internal/workspace"
 )
 
-// corePrompts is the Prompts port of one native run; memory is the memory text
-// the run's system prompt was built with, toolIDs the tools listed with it and
-// runContext the state the run started in, which the engine keeps for the
-// whole run.
+// corePrompts is the Prompts port of one native run; memory is the memory
+// index the run's system prompt was built with, toolIDs the tools listed with
+// it and runContext the state the run started in, which the engine keeps for
+// the whole run.
 type corePrompts struct {
 	c          *Core
 	turn       nativeTurn
-	memory     string
+	memory     memory.Index
 	toolIDs    []string
 	runContext string
 }
@@ -24,12 +25,12 @@ type corePrompts struct {
 func (p *corePrompts) System(ctx context.Context, history []transcript.Message) (string, string) {
 	assistant := p.c.assistantProfile()
 	if !p.turn.Subagent {
-		p.memory, _ = p.c.memoryPrompt(ctx, p.turn.WorkingDir)
+		p.memory = p.c.memoryIndex(ctx, p.turn.WorkingDir)
 	}
 	p.toolIDs = p.c.nativeStatusToolIDs(p.turn)
 	facts := p.c.readRunFacts(ctx, p.turn)
 	p.runContext = facts.context.Text()
-	return p.c.nativeSystemPrompt(ctx, p.turn, assistant, prompt.NewTools(p.toolIDs...), facts, p.memory, history), assistant.CustomInstructions
+	return p.c.nativeSystemPrompt(ctx, p.turn, assistant, prompt.NewTools(p.toolIDs...), facts, p.memory.Text, history), assistant.CustomInstructions
 }
 
 // Context is what changes between and during runs: the state the run started
@@ -46,37 +47,40 @@ func (p *corePrompts) Context(ctx context.Context) string {
 		return prompt.JoinSections(sections...)
 	}
 	sections = append(sections, p.c.goalPrompt(ctx, p.turn), p.c.nativeStatusPrompt(ctx, p.turn, p.toolIDs))
-	if memory, ok := p.c.memoryPrompt(ctx, p.turn.WorkingDir); ok && memory != p.memory {
-		sections = append(sections, memoryChangedPrompt(memory))
-	}
+	sections = append(sections, p.c.memoryChanges(ctx, p.turn.WorkingDir, p.memory))
 	return prompt.JoinSections(sections...)
 }
 
-// memoryPrompt is the memory section of a run in workingDir; ok is false
-// when memory cannot be read, which is logged.
-func (c *Core) memoryPrompt(ctx context.Context, workingDir string) (string, bool) {
+// memoryIndex is the memory index of a run in workingDir; empty when memory
+// cannot be read, which is logged.
+func (c *Core) memoryIndex(ctx context.Context, workingDir string) memory.Index {
 	if c.memory == nil {
-		return "", true
+		return memory.Index{}
 	}
-	memory, err := c.memory.PromptContext(ctx, workingDir)
+	index, err := c.memory.Index(ctx, workingDir)
 	if err != nil {
 		log.Printf("core: read memory for the prompt: %v", err)
-		return "", false
 	}
-	return memory, true
+	return index
 }
 
-func memoryChangedPrompt(memory string) string {
-	if memory == "" {
-		return "Memory changed during this run: every entry was removed."
+// memoryChanges is the note on memory changed since index was built; empty
+// when nothing changed or memory cannot be read, which is logged.
+func (c *Core) memoryChanges(ctx context.Context, workingDir string, index memory.Index) string {
+	if c.memory == nil {
+		return ""
 	}
-	return "Memory changed during this run; it now is:\n" + memory
+	note, err := c.memory.Changes(ctx, workingDir, index)
+	if err != nil {
+		log.Printf("core: read memory changes: %v", err)
+	}
+	return note
 }
 
 // nativeSystemPrompt is the part of the prompt that stays fixed for a run.
 // Sections that change least come first, so a changed prompt keeps the
 // longest cacheable prefix.
-func (c *Core) nativeSystemPrompt(ctx context.Context, turn nativeTurn, assistant AssistantProfile, tools prompt.Tools, facts runFacts, memory string, history []transcript.Message) string {
+func (c *Core) nativeSystemPrompt(ctx context.Context, turn nativeTurn, assistant AssistantProfile, tools prompt.Tools, facts runFacts, memoryText string, history []transcript.Message) string {
 	var sections []string
 	if turn.Subagent {
 		sections = append(sections, prompt.SubagentPersona(facts.coding, turn.Readonly))
@@ -115,7 +119,7 @@ func (c *Core) nativeSystemPrompt(ctx context.Context, turn nativeTurn, assistan
 	if tools.Has("telephony_call") {
 		sections = append(sections, prompt.TelephonyCallGuidance())
 	}
-	sections = append(sections, memory)
+	sections = append(sections, prompt.MemoryGuidance(tools), memoryText)
 	if !turn.Subagent {
 		sections = append(sections, c.nativeSkillsPrompt(ctx, turn, history))
 	}

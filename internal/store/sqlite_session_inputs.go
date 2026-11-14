@@ -13,12 +13,12 @@ import (
 )
 
 const sessionInputColumns = `id, session_id, target_run_id, mode, status, text, parts_json, client, external_key,
-client_capabilities_json, delivery_address_json, reply_once, working_dir, consumed_run_id, error, created_at, updated_at, consumed_at`
+client_capabilities_json, role, delivery_address_json, reply_once, working_dir, consumed_run_id, error, created_at, updated_at, consumed_at`
 
 func (s *SQLiteStore) CreateSessionInput(ctx context.Context, input core.SessionInput) error {
 	if _, err := s.db.ExecContext(ctx, `
 	INSERT INTO session_inputs(`+sessionInputColumns+`)
-	VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		input.ID,
 		input.SessionID,
 		input.TargetRunID,
@@ -29,6 +29,7 @@ func (s *SQLiteStore) CreateSessionInput(ctx context.Context, input core.Session
 		input.Client,
 		input.ExternalKey,
 		marshalClientCapabilities(input.ClientCapabilities),
+		string(input.Role),
 		string(input.DeliveryAddress),
 		input.ReplyOnce,
 		input.WorkingDir,
@@ -154,6 +155,7 @@ func scanSessionInput(scanner rowScanner) (core.SessionInput, error) {
 	var status string
 	var partsJSON string
 	var capabilitiesJSON string
+	var role string
 	var deliveryAddressJSON string
 	var createdAt string
 	var updatedAt string
@@ -169,6 +171,7 @@ func scanSessionInput(scanner rowScanner) (core.SessionInput, error) {
 		&input.Client,
 		&input.ExternalKey,
 		&capabilitiesJSON,
+		&role,
 		&deliveryAddressJSON,
 		&input.ReplyOnce,
 		&input.WorkingDir,
@@ -184,6 +187,7 @@ func scanSessionInput(scanner rowScanner) (core.SessionInput, error) {
 	input.Status = core.SessionInputStatus(status)
 	input.Parts = unmarshalMessageParts(partsJSON)
 	input.ClientCapabilities = unmarshalClientCapabilities(capabilitiesJSON)
+	input.Role = core.Role(role)
 	if strings.TrimSpace(deliveryAddressJSON) != "" {
 		input.DeliveryAddress = json.RawMessage(deliveryAddressJSON)
 	}

@@ -89,7 +89,7 @@ func TestApplyPatchMeetsEditRulesForEveryFile(t *testing.T) {
 func TestApprovingThePlanSwitchesToAcceptEditsAndTheRunGoesOn(t *testing.T) {
 	t.Parallel()
 	app, db, _, dir := permissionCore(t, core.Config{RunStarter: &recordingRunStarter{}})
-	app.SetTools(tools.NewRegistry(append(tools.CoreExecutors(), core.PlanModeToolExecutors(app)...)...))
+	app.SetTools(tools.NewRegistry(append(tools.CoreExecutors(db), core.PlanModeToolExecutors(app)...)...))
 	var offered [][]string
 	calls := 0
 	app.SetSessionLLMs(recoveryLLMs{runtime: generationRuntimeFunc(func(_ context.Context, request providers.Request) (providers.Response, error) {

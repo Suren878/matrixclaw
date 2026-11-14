@@ -89,3 +89,22 @@ func TelephonyCallGuidance() string {
 - If a required detail is missing but the user clearly wants the call now, still call when the task can proceed reasonably; otherwise ask one concise clarification before calling.
 - After telephony_call succeeds, tell the user the call has started. A separate post-call report will summarize the result when the call ends.`)
 }
+
+// MemoryGuidance says when to read and save memory and when to search
+// earlier sessions; empty without the memory and session_search tools.
+func MemoryGuidance(tools Tools) string {
+	var lines []string
+	if tools.Has("memory") {
+		lines = append(lines,
+			"- The memory index below lists what earlier runs saved, one line per entry. When an entry bears on the task, read it with memory action read and its id before you rely on details its line leaves out. When the index says entries are not listed, or you need a fact it may hold, use memory action search.",
+			"- Save a durable fact with memory action add, with a scope, a one-line description and the content, when the user states a preference or corrects you, or you learn a project convention, command or decision later runs will need. Replace an entry that proved wrong instead of adding one that contradicts it.",
+		)
+	}
+	if tools.Has("session_search") {
+		lines = append(lines, "- session_search finds messages of earlier sessions. Use it when the user refers to earlier work (\"like last time\", \"the bug we fixed yesterday\") or a past decision matters to the task; read around a match with its message_id before you rely on it.")
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return strings.Join(append([]string{"Memory and history:"}, lines...), "\n")
+}

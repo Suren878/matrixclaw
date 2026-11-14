@@ -72,6 +72,7 @@ func TestGoldenPrompts(t *testing.T) {
 			Persona("Jarvis", "", false),
 			ToolUseDiscipline(NewTools("todo_write", "web_fetch", "web_search"), false),
 			Subagents(SubagentsInfo{Runtimes: []string{"matrixclaw"}, Background: 4, Steps: 100}),
+			MemoryGuidance(NewTools("memory", "session_search")),
 			Persona("Jarvis", "Answer like a pirate.", false),
 		),
 		"run_context": RunContext{Now: time.Date(2026, 10, 18, 14, 5, 0, 0, almaty), Client: "terminal:local", PermissionMode: "default", Model: "Anthropic, model claude-opus-5-5", Git: git}.Text(),

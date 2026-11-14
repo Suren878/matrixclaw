@@ -431,7 +431,8 @@ func TestOpeningDropsDeliveriesNoTerminalWillFetch(t *testing.T) {
 	}
 }
 
-// markV02 makes the database at path look unconverted, as v0.2.0 left it.
+// markV02 makes the database at path look unconverted, as v0.2.0 left it:
+// no version and no memory_fts or its triggers, which v0.2.0 never had.
 func markV02(t *testing.T, path string) {
 	t.Helper()
 	db, err := sql.Open("sqlite", path)
@@ -439,7 +440,7 @@ func markV02(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	if _, err := db.Exec(`PRAGMA user_version = 0`); err != nil {
+	if _, err := db.Exec(`DROP TRIGGER IF EXISTS memories_search_insert; DROP TRIGGER IF EXISTS memories_search_update; DROP TRIGGER IF EXISTS memories_search_delete; DROP TABLE IF EXISTS memory_fts; PRAGMA user_version = 0`); err != nil {
 		t.Fatal(err)
 	}
 }

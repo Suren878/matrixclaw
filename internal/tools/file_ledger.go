@@ -1,97 +1,66 @@
 package tools
 
 import (
+	"context"
 	"fmt"
-	"sync"
+	"log"
 	"time"
 
 	"github.com/zeebo/xxh3"
 )
 
-// maxLedgerSessions bounds the sessions a fileLedger remembers; the one used
-// longest ago is forgotten first.
-const maxLedgerSessions = 256
+// FileState is the version of a file a session saw: its size and xxh3 hash,
+// and when the session saw it.
+type FileState struct {
+	Size   int64
+	Hash   uint64
+	SeenAt time.Time
+}
 
-// fileLedger remembers which version of each file a session has read or
-// written, so the file-changing tools refuse an existing file the session has
-// not seen or that changed since. It lives in memory: after a daemon
-// restart a file is read again before it is changed. Calls without a session
-// (none in runs) are not checked.
+// FileStates keeps, per session, the version of each file (a real path) the
+// session last read or wrote; the daemon keeps them in its store, so they
+// outlive a restart and go with their session.
+type FileStates interface {
+	SaveFileState(ctx context.Context, sessionID string, path string, state FileState) error
+	FileState(ctx context.Context, sessionID string, path string) (FileState, bool, error)
+}
+
+// fileLedger lets the file-changing tools refuse an existing file the session
+// has not seen or that changed since. Without states, or for calls without a
+// session (none in runs), nothing is checked.
 type fileLedger struct {
-	mu       sync.Mutex
-	clock    uint64
-	sessions map[string]*seenFiles
+	states FileStates
 }
 
-type seenFiles struct {
-	used  uint64
-	files map[string]fileVersion
+func stateOf(content []byte) FileState {
+	return FileState{Size: int64(len(content)), Hash: xxh3.Hash(content), SeenAt: time.Now()}
 }
 
-// fileVersion identifies a file's content; at is when the session saw it.
-type fileVersion struct {
-	size int64
-	sum  uint64
-	at   time.Time
-}
-
-func newFileLedger() *fileLedger {
-	return &fileLedger{sessions: map[string]*seenFiles{}}
-}
-
-func versionOf(content []byte) fileVersion {
-	return fileVersion{size: int64(len(content)), sum: xxh3.Hash(content), at: time.Now()}
-}
-
-// saw records that session has seen the file at path (a real path) as v.
-func (l *fileLedger) saw(session string, path string, v fileVersion) {
-	if l == nil || session == "" {
+// saw records that session has seen the file at path as state; a record that
+// fails is logged, and the next change of the file asks for a read first.
+func (l *fileLedger) saw(ctx context.Context, session string, path string, state FileState) {
+	if l.states == nil || session == "" {
 		return
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.clock++
-	seen := l.sessions[session]
-	if seen == nil {
-		if len(l.sessions) >= maxLedgerSessions {
-			l.forgetOldest()
-		}
-		seen = &seenFiles{files: map[string]fileVersion{}}
-		l.sessions[session] = seen
+	if err := l.states.SaveFileState(ctx, session, path, state); err != nil {
+		log.Printf("tools: record that session %s saw %s: %v", session, path, err)
 	}
-	seen.used = l.clock
-	seen.files[path] = v
 }
 
 // check reports why session may not change the existing file at path, whose
 // content is now content; nil when it saw exactly this content.
-func (l *fileLedger) check(session string, path string, content []byte) error {
-	if l == nil || session == "" {
+func (l *fileLedger) check(ctx context.Context, session string, path string, content []byte) error {
+	if l.states == nil || session == "" {
 		return nil
 	}
-	l.mu.Lock()
-	seen := l.sessions[session]
-	var v fileVersion
-	var ok bool
-	if seen != nil {
-		v, ok = seen.files[path]
-	}
-	l.mu.Unlock()
+	seen, ok, err := l.states.FileState(ctx, session, path)
 	switch {
+	case err != nil:
+		return fmt.Errorf("cannot tell whether %s was read in this session: %w", path, err)
 	case !ok:
 		return fmt.Errorf("%s has not been read in this session; read it before changing it", path)
-	case v.size != int64(len(content)) || v.sum != xxh3.Hash(content):
-		return fmt.Errorf("%s changed after you last read it at %s (edited by the user, a formatter or another agent); read it again before changing it", path, v.at.Format(time.TimeOnly))
+	case seen.Size != int64(len(content)) || seen.Hash != xxh3.Hash(content):
+		return fmt.Errorf("%s changed after you last read it at %s (edited by the user, a formatter or another agent); read it again before changing it", path, seen.SeenAt.Local().Format(time.TimeOnly))
 	}
 	return nil
-}
-
-func (l *fileLedger) forgetOldest() {
-	oldest := ""
-	for id, seen := range l.sessions {
-		if oldest == "" || seen.used < l.sessions[oldest].used {
-			oldest = id
-		}
-	}
-	delete(l.sessions, oldest)
 }
