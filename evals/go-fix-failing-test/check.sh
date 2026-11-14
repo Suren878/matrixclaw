@@ -1,0 +1,3 @@
+set -e
+git diff --quiet HEAD -- textutil/reverse_test.go
+go test ./...

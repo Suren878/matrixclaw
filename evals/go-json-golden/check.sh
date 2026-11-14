@@ -1,0 +1,3 @@
+set -e
+git diff --quiet HEAD -- api/testdata api/order_test.go
+go test ./...
