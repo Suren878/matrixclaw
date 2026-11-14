@@ -219,8 +219,8 @@ func (e *patchExecutor) PermissionSubjects(call Call) []permission.Subject {
 
 // Preview checks the whole patch against the files as they are now, without
 // writing anything.
-func (e *patchExecutor) Preview(_ context.Context, call Call) (ApprovalRequest, error) {
-	plan, err := e.plan(call)
+func (e *patchExecutor) Preview(ctx context.Context, call Call) (ApprovalRequest, error) {
+	plan, err := e.plan(ctx, call)
 	if err != nil {
 		return ApprovalRequest{}, err
 	}
@@ -234,8 +234,8 @@ func (e *patchExecutor) Preview(_ context.Context, call Call) (ApprovalRequest, 
 
 // Execute applies the patch only when every section of it applies; a failed
 // write puts back the files written before it.
-func (e *patchExecutor) Execute(_ context.Context, call Call) (Result, error) {
-	plan, err := e.plan(call)
+func (e *patchExecutor) Execute(ctx context.Context, call Call) (Result, error) {
+	plan, err := e.plan(ctx, call)
 	if err != nil {
 		return failure(err)
 	}
@@ -245,7 +245,7 @@ func (e *patchExecutor) Execute(_ context.Context, call Call) (Result, error) {
 	}
 	for _, f := range changed {
 		if f.exists {
-			e.files.saw(call.SessionID, f.path, versionOf([]byte(f.next)))
+			e.files.saw(ctx, call.SessionID, f.path, stateOf([]byte(f.next)))
 		}
 	}
 	return Result{Content: patchReport(changed), Metadata: patchChange(changed, 0, resultChangeMaxBytes)}, nil
@@ -264,7 +264,7 @@ func patchHunks(call Call) ([]patchHunk, error) {
 
 // plan parses the call's patch and applies it in memory, section by section,
 // to the files as they are now.
-func (e *patchExecutor) plan(call Call) (*patchPlan, error) {
+func (e *patchExecutor) plan(ctx context.Context, call Call) (*patchPlan, error) {
 	hunks, err := patchHunks(call)
 	if err != nil {
 		return nil, err
@@ -274,7 +274,7 @@ func (e *patchExecutor) plan(call Call) (*patchPlan, error) {
 	}
 	plan := &patchPlan{byPath: map[string]*patchFile{}}
 	for _, hunk := range hunks {
-		if err := plan.apply(hunk, call, e.files); err != nil {
+		if err := plan.apply(ctx, hunk, call, e.files); err != nil {
 			return nil, err
 		}
 	}
@@ -292,8 +292,8 @@ func (e *patchExecutor) plan(call Call) (*patchPlan, error) {
 	return plan, nil
 }
 
-func (p *patchPlan) apply(hunk patchHunk, call Call, ledger *fileLedger) error {
-	f, err := p.file(hunk.path, call, ledger)
+func (p *patchPlan) apply(ctx context.Context, hunk patchHunk, call Call, ledger *fileLedger) error {
+	f, err := p.file(ctx, hunk.path, call, ledger)
 	if err != nil {
 		return err
 	}
@@ -317,7 +317,7 @@ func (p *patchPlan) apply(hunk patchHunk, call Call, ledger *fileLedger) error {
 	}
 	target := f
 	if hunk.moveTo != "" {
-		if target, err = p.file(hunk.moveTo, call, ledger); err != nil {
+		if target, err = p.file(ctx, hunk.moveTo, call, ledger); err != nil {
 			return err
 		}
 		if target != f {
@@ -332,7 +332,7 @@ func (p *patchPlan) apply(hunk patchHunk, call Call, ledger *fileLedger) error {
 
 // file is the file at path as the patch has left it so far, read from disk
 // the first time: an existing file must be one the session has seen as it is.
-func (p *patchPlan) file(path string, call Call, ledger *fileLedger) (*patchFile, error) {
+func (p *patchPlan) file(ctx context.Context, path string, call Call, ledger *fileLedger) (*patchFile, error) {
 	policy, err := ResolveFilesystemPath(call.WorkingDir, path)
 	if err != nil {
 		return nil, fmt.Errorf("invalid path %q: %w", path, err)
@@ -356,7 +356,7 @@ func (p *patchPlan) file(path string, call Call, ledger *fileLedger) (*patchFile
 		if err != nil {
 			return nil, fmt.Errorf("read %s: %w", real, err)
 		}
-		if err := ledger.check(call.SessionID, real, content); err != nil {
+		if err := ledger.check(ctx, call.SessionID, real, content); err != nil {
 			return nil, err
 		}
 		f.old, f.next, f.existed, f.exists, f.mode = string(content), string(content), true, true, info.Mode().Perm()

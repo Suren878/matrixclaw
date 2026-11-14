@@ -9,14 +9,15 @@ type Definition struct {
 	newFileExecutor func(files *fileLedger) Executor
 }
 
-// CoreExecutors returns the core tools that need no daemon services.
-func CoreExecutors() []Executor {
-	files := newFileLedger()
+// CoreExecutors returns the core tools that need no daemon services; files
+// keeps which file versions each session saw (nil checks none).
+func CoreExecutors(files FileStates) []Executor {
+	ledger := &fileLedger{states: files}
 	executors := make([]Executor, 0, len(coreDefinitions))
 	for _, definition := range coreDefinitions {
 		switch {
 		case definition.newFileExecutor != nil:
-			executors = append(executors, definition.newFileExecutor(files))
+			executors = append(executors, definition.newFileExecutor(ledger))
 		case definition.NewExecutor != nil:
 			executors = append(executors, definition.NewExecutor())
 		}

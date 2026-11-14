@@ -1062,7 +1062,7 @@ func TestAPreviewSeesTheWritesOfEarlierCallsInItsBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "a.txt")
-	app.SetTools(tools.NewRegistry(tools.CoreExecutors()...))
+	app.SetTools(tools.NewRegistry(tools.CoreExecutors(db)...))
 	app.SetSessionLLMs(recoveryLLMs{runtime: generationRuntimeFunc(func(context.Context, providers.Request) (providers.Response, error) {
 		return providers.Response{ToolCalls: []providers.ToolCall{
 			{ID: "call-write", Name: "write", Arguments: []byte(`{"file_path":"` + path + `","content":"one\n"}`)},

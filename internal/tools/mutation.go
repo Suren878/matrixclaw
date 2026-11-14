@@ -154,8 +154,8 @@ func (e *mutationExecutor) Spec() Spec {
 }
 
 // Preview applies the call to the file as it is now, without writing it.
-func (e *mutationExecutor) Preview(_ context.Context, call Call) (ApprovalRequest, error) {
-	o, err := e.run(call, false)
+func (e *mutationExecutor) Preview(ctx context.Context, call Call) (ApprovalRequest, error) {
+	o, err := e.run(ctx, call, false)
 	if err != nil {
 		return ApprovalRequest{}, err
 	}
@@ -163,8 +163,8 @@ func (e *mutationExecutor) Preview(_ context.Context, call Call) (ApprovalReques
 	return ApprovalRequest{Description: e.describe(o.path), Path: o.path, Params: change}, nil
 }
 
-func (e *mutationExecutor) Execute(_ context.Context, call Call) (Result, error) {
-	o, err := e.run(call, true)
+func (e *mutationExecutor) Execute(ctx context.Context, call Call) (Result, error) {
+	o, err := e.run(ctx, call, true)
 	if err != nil {
 		return failure(err)
 	}
@@ -185,12 +185,12 @@ func failure(err error) (Result, error) {
 }
 
 // run plans the call against its file and, with commit, writes the result.
-func (e *mutationExecutor) run(call Call, commit bool) (mutationOutcome, error) {
+func (e *mutationExecutor) run(ctx context.Context, call Call, commit bool) (mutationOutcome, error) {
 	m, err := e.mutation(call)
 	if err != nil {
 		return mutationOutcome{}, err
 	}
-	return mutateFile(m, call.SessionID, e.files, commit)
+	return mutateFile(ctx, m, call.SessionID, e.files, commit)
 }
 
 // mutation reads a call's arguments and resolves its file, symlinks included,
@@ -221,7 +221,7 @@ func (e *mutationExecutor) mutation(call Call) (fileMutation, error) {
 // mutateFile applies m to its file as it is now. An existing file must be one
 // the session has seen as it is (files); commit writes the result atomically
 // and records it as seen.
-func mutateFile(m fileMutation, session string, files *fileLedger, commit bool) (mutationOutcome, error) {
+func mutateFile(ctx context.Context, m fileMutation, session string, files *fileLedger, commit bool) (mutationOutcome, error) {
 	info, err := os.Stat(m.path)
 	var old []byte
 	switch {
@@ -233,7 +233,7 @@ func mutateFile(m fileMutation, session string, files *fileLedger, commit bool) 
 		if old, err = os.ReadFile(m.path); err != nil {
 			return mutationOutcome{}, fmt.Errorf("read %s: %w", m.path, err)
 		}
-		if err := files.check(session, m.path, old); err != nil {
+		if err := files.check(ctx, session, m.path, old); err != nil {
 			return mutationOutcome{}, err
 		}
 	case errors.Is(err, os.ErrNotExist) && m.create:
@@ -266,7 +266,7 @@ func mutateFile(m fileMutation, session string, files *fileLedger, commit bool) 
 	if err := writeFileAtomic(m.path, []byte(next), mode); err != nil {
 		return mutationOutcome{}, fmt.Errorf("write %s: %w", m.path, err)
 	}
-	files.saw(session, m.path, versionOf([]byte(next)))
+	files.saw(ctx, session, m.path, stateOf([]byte(next)))
 	return o, nil
 }
 

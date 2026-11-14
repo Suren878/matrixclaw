@@ -39,6 +39,7 @@ type daemonModules struct {
 
 type moduleDeps struct {
 	app        *core.Core
+	files      tools.FileStates
 	memory     *memory.Service
 	automation *automation.Service
 	runtime    *localruntime.Runtime
@@ -59,7 +60,7 @@ func buildModules(deps moduleDeps) (daemonModules, error) {
 	mcp := mcpmodule.New(browser.MCPServer)
 	app := deps.app
 	tools.ProtectCredentials(setup.CredentialPaths, openaicodex.CredentialPaths, claudecode.CredentialPaths)
-	base := append(tools.CoreExecutors(),
+	base := append(tools.CoreExecutors(deps.files),
 		automation.NewReminderTool(deps.automation),
 		automation.NewScheduledAITaskTool(deps.automation),
 	)

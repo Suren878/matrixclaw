@@ -23,7 +23,7 @@ func TestLSPToolIsOfferedOnlyWhereAServerServesTheProject(t *testing.T) {
 	for name, served := range map[string]bool{"served": true, "not served": false} {
 		var dir string
 		app, db, bash, dir := permissionCore(t, core.Config{LSPAvailable: func(workingDir string) bool { return served && workingDir == dir }})
-		app.SetTools(tools.NewRegistry(append(tools.CoreExecutors(), bash, lspTool{})...))
+		app.SetTools(tools.NewRegistry(append(tools.CoreExecutors(db), bash, lspTool{})...))
 		var offered []string
 		app.SetSessionLLMs(recoveryLLMs{runtime: generationRuntimeFunc(func(_ context.Context, request providers.Request) (providers.Response, error) {
 			for _, tool := range request.Tools {
