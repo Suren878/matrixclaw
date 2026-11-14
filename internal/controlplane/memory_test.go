@@ -11,10 +11,14 @@ import (
 
 func TestMemoryCommandListsDaemonMemories(t *testing.T) {
 	daemon := newFakeDaemon(t).on("GET /v1/memory", func(*http.Request) any {
-		return core.MemoryResponse{Memories: []memory.Entry{{Scope: memory.ScopeGlobal, Key: "lang", Content: "Go"}}}
+		return core.MemoryResponse{Memories: []memory.Entry{
+			{Scope: memory.ScopeGlobal, Key: "lang", Content: "Go"},
+			{Scope: memory.ScopeUser, Description: "editor settings", Content: "Tabs, width 4."},
+		}}
 	})
 
-	if result := daemon.run("/memory"); !isScreen[InfoData](result) || !strings.Contains(screenOf[InfoData](t, result).Text, "global/lang: Go") {
+	if result := daemon.run("/memory"); !isScreen[InfoData](result) || !strings.Contains(screenOf[InfoData](t, result).Text, "global/lang: Go") ||
+		!strings.Contains(screenOf[InfoData](t, result).Text, "user: editor settings — Tabs, width 4.") {
 		t.Fatalf("result = %+v, want memory info with the daemon entry", result)
 	}
 }

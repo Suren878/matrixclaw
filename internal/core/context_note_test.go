@@ -197,11 +197,18 @@ type failingMemory struct {
 	broken bool
 }
 
-func (m *failingMemory) PromptContext(ctx context.Context, workingDir string) (string, error) {
+func (m *failingMemory) Index(ctx context.Context, workingDir string) (memory.Index, error) {
+	if m.broken {
+		return memory.Index{}, errors.New("memory unreadable")
+	}
+	return m.Service.Index(ctx, workingDir)
+}
+
+func (m *failingMemory) Changes(ctx context.Context, workingDir string, index memory.Index) (string, error) {
 	if m.broken {
 		return "", errors.New("memory unreadable")
 	}
-	return m.Service.PromptContext(ctx, workingDir)
+	return m.Service.Changes(ctx, workingDir, index)
 }
 
 func TestUnreadableMemoryIsNotReportedAsRemoved(t *testing.T) {

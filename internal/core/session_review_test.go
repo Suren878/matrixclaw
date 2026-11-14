@@ -308,9 +308,9 @@ func systemNotices(t *testing.T, db *store.SQLiteStore, sessionID string) []stri
 
 func promptMemory(t *testing.T, memories *memory.Service, workingDir string) string {
 	t.Helper()
-	text, err := memories.PromptContext(context.Background(), workingDir)
+	index, err := memories.Index(context.Background(), workingDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return text
+	return index.Text
 }

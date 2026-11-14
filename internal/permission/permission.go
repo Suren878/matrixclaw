@@ -418,9 +418,13 @@ const (
 const PlanRuleID = "preset_plan"
 
 // Builtin are the allow rules of every mode, which no stored rule removes: a
-// session's ask or deny rule still wins over them. Listing memory never asks,
-// while its changes do.
-var Builtin = []Rule{{ID: "builtin_memory_list", Tool: "memory", Pattern: "list", Effect: Allow}}
+// session's ask or deny rule still wins over them. Listing, reading and
+// searching memory never ask, while its changes do.
+var Builtin = []Rule{
+	{ID: "builtin_memory_list", Tool: "memory", Pattern: "list", Effect: Allow},
+	{ID: "builtin_memory_read", Tool: "memory", Pattern: "read", Effect: Allow},
+	{ID: "builtin_memory_search", Tool: "memory", Pattern: "search", Effect: Allow},
+}
 
 // Preset is the rules mode adds after a session's own rules, Builtin included;
 // root is the working directory with symlinks resolved.

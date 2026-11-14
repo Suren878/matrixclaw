@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Suren878/matrixclaw/internal/core"
+	"github.com/Suren878/matrixclaw/internal/memory"
 )
 
 func TestSessionKindMigrationKeepsSessionsAndAttachments(t *testing.T) {
@@ -98,5 +99,36 @@ func TestAutomationMigrationKeepsTelegramJobsDelivering(t *testing.T) {
 		if got := unmarshalClientCapabilities(raw).ReceivesDeliveries; got != want {
 			t.Fatalf("job %s receives deliveries = %v, want %v (%q)", id, got, want, raw)
 		}
+	}
+}
+
+func TestMemoryIndexMigrationMakesExistingEntriesSearchable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "matrixclaw.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := slices.Index(migrations, memoryIndexSQL)
+	for i, script := range migrations[:before] {
+		if err := applyMigration(db, i+1, script); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO memories(id, scope, key, content, working_dir, created_at, updated_at) VALUES
+		('m1', 'user', 'editor', 'Prefers tabs over spaces.', '', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := NewSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	found, err := st.ListMemories(context.Background(), memory.Filter{Query: "tabs"})
+	if err != nil || len(found) != 1 || found[0].ID != "m1" || found[0].Description != "" || !found[0].UsedAt.IsZero() {
+		t.Fatalf("search after the migration = %+v, %v", found, err)
 	}
 }
