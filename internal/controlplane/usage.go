@@ -12,9 +12,10 @@ import (
 // usageDays is how many days /usage days covers.
 const usageDays = 14
 
+// /usage alone is the session's usage.
 var (
-	usageRoot = verb(CommandUsage, "", 0)
-	usageDay  = verb(CommandUsage, "days", 0)
+	_        = verb(CommandUsage, "", 0)
+	usageDay = verb(CommandUsage, "days", 0)
 )
 
 func (d *Dispatcher) handleUsage(ctx context.Context, r Route) (Result, error) {
@@ -94,10 +95,10 @@ func usageTokenRows(totals core.UsageTotals) []InfoRow {
 
 // usageCost is what the priced steps cost and how many steps had no price.
 func usageCost(totals core.UsageTotals) string {
-	switch {
-	case totals.UnpricedSteps == 0:
+	switch totals.UnpricedSteps {
+	case 0:
 		return core.FormatUSD(totals.CostUSD)
-	case totals.UnpricedSteps == totals.Steps:
+	case totals.Steps:
 		return "unknown, no price for the models used"
 	default:
 		return core.FormatUSD(totals.CostUSD) + ", plus " + count(totals.UnpricedSteps, "step") + " whose price is unknown"
