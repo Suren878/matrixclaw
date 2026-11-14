@@ -59,6 +59,9 @@ func TestARunsTracePutsEachCallOnTheStepThatMadeIt(t *testing.T) {
 	if len(second.Calls) != 1 || second.Calls[0].ID != "c3" || len(last.Calls) != 0 || last.Reply != "Done." {
 		t.Fatalf("second = %+v, last = %+v", second, last)
 	}
+	if len(trace.Notes) != 0 {
+		t.Fatalf("notes = %+v, want none: the context note is not a note on the run", trace.Notes)
+	}
 	if first.StartedAt.After(first.CreatedAt) || first.CostUSD == nil {
 		t.Fatalf("first step timing or cost = %+v", first.RunStep)
 	}

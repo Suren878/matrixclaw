@@ -48,8 +48,9 @@ type TraceCall struct {
 	StartedAt      time.Time `json:"started_at"`
 }
 
-// TraceNote is an engine note of the run: loop-guard warnings, budget and
-// output-limit notes, completion checks. Visible ones are shown to the user.
+// TraceNote is an engine note on the run (context notes left out): loop-guard
+// warnings, budget and output-limit notes, completion checks. Visible ones
+// are shown to the user.
 type TraceNote struct {
 	At      time.Time `json:"at"`
 	Text    string    `json:"text"`
@@ -139,7 +140,7 @@ func (t *RunTrace) readMessages(messages []transcript.Message) {
 		switch {
 		case message.Compaction != nil:
 			t.Compactions = append(t.Compactions, TraceCompaction{At: message.CreatedAt, TokensBefore: message.Compaction.TokensBefore, TokensAfter: message.Compaction.TokensAfter})
-		case message.Origin.IsEngine():
+		case message.Origin.IsEngine() && !agent.IsContextNote(message):
 			t.Notes = append(t.Notes, TraceNote{At: message.CreatedAt, Text: clipTrace(message.Content), Visible: message.Origin == transcript.OriginEngine})
 		}
 		for _, part := range message.Parts {
