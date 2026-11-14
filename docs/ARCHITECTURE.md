@@ -659,6 +659,12 @@ Close() error
   the lock, stopped when deselected and on shutdown, and with `Pdeathsig` on
   Linux (one-shot commands get it through `procsup.Prepare`). The browser's
   Playwright MCP server is owned by its MCP session.
+- MCP (`internal/modules/mcp` over `internal/mcp`): one session per server,
+  reconnected when it stops. http servers send their `headers` and bearer
+  token, or the OAuth tokens of a sign-in (`/modules mcp`; tokens in
+  `mcp-oauth.json` in the auth directory, never in setup.json). Servers that
+  serve resources add `list_mcp_resources` and `read_mcp_resource`; prompts
+  are sent by the user with `/prompts`. See [MCP.md](MCP.md).
 - Realtime voice providers are `realtime.ProviderSpec`s with a codec over one
   websocket session engine.
 - Skills: installed skills land quarantined (disabled, under `quarantine/`)
