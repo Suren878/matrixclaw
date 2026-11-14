@@ -11,6 +11,7 @@ import (
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/externalagents/claudecode"
 	"github.com/Suren878/matrixclaw/internal/lsp"
+	mcpbridge "github.com/Suren878/matrixclaw/internal/mcp"
 	"github.com/Suren878/matrixclaw/internal/memory"
 	"github.com/Suren878/matrixclaw/internal/modules"
 	browsermodule "github.com/Suren878/matrixclaw/internal/modules/browser"
@@ -56,9 +57,9 @@ func buildModules(deps moduleDeps) (daemonModules, error) {
 	stt := voicemodule.New(setup.VoiceModuleSTT, deps.runtime)
 	telephony := telephonymodule.New()
 	browser := browsermodule.New(deps.runtime)
-	mcp := mcpmodule.New(browser.MCPServer)
+	mcp := mcpmodule.New(browser.MCPServer, mcpbridge.NewOAuth(mcpbridge.OAuthStorePath(), nil))
 	app := deps.app
-	tools.ProtectCredentials(setup.CredentialPaths, openaicodex.CredentialPaths, claudecode.CredentialPaths)
+	tools.ProtectCredentials(setup.CredentialPaths, openaicodex.CredentialPaths, claudecode.CredentialPaths, mcpbridge.OAuthCredentialPaths)
 	base := append(tools.CoreExecutors(),
 		automation.NewReminderTool(deps.automation),
 		automation.NewScheduledAITaskTool(deps.automation),
@@ -91,7 +92,7 @@ func buildModules(deps moduleDeps) (daemonModules, error) {
 	if err != nil {
 		return daemonModules{}, err
 	}
-	return daemonModules{set: set, api: api.Modules{Set: set, TTS: tts, STT: stt}}, nil
+	return daemonModules{set: set, api: api.Modules{Set: set, TTS: tts, STT: stt, MCP: mcp}}, nil
 }
 
 // RuntimeStatusPromptContext is the model's note on module state: modules this

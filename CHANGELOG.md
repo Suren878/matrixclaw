@@ -7,6 +7,13 @@
   variable holding its token; both are set on the server's edit screen.
   Header values are secrets: clients see them masked, and the token variable
   is hidden from commands and stdio servers.
+- **Sign in to remote MCP servers.** An http server that asks for OAuth
+  shows **Sign in** on its `/modules mcp` screen, in the terminal and in
+  Telegram. Discovery, dynamic client registration, PKCE and token refresh
+  follow the MCP authorization spec; a browser on another machine works by
+  pasting the address it ends on. Tokens are kept in `mcp-oauth.json` in the
+  auth directory, not in setup.json. Servers without dynamic registration
+  take `oauth_client_id` and `oauth_client_secret`.
 
 ## v0.2.4
 

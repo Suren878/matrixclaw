@@ -52,20 +52,13 @@ func AuthStorePath() string {
 	if value := strings.TrimSpace(os.Getenv("MATRIXCLAW_CODEX_AUTH_FILE")); value != "" {
 		return value
 	}
-	return filepath.Join(authDir(), "openai-codex.json")
-}
-
-func authDir() string {
-	if dir := strings.TrimSpace(os.Getenv("MATRIXCLAW_AUTH_DIR")); dir != "" {
-		return dir
-	}
-	return filepath.Join(xdg.StateHome(), "matrixclaw", "auth")
+	return filepath.Join(xdg.AuthDir(), "openai-codex.json")
 }
 
 // CredentialPaths are where Codex login tokens live: matrixclaw's auth
 // directory and store, and the Codex CLI's auth.json.
 func CredentialPaths() []string {
-	paths := []string{authDir(), filepath.Join(xdg.StateHome(), "matrixclaw", "auth"), AuthStorePath()}
+	paths := []string{xdg.AuthDir(), filepath.Join(xdg.StateHome(), "matrixclaw", "auth"), AuthStorePath()}
 	if file := codexCLIAuthPath(); file != "" {
 		paths = append(paths, file)
 	}

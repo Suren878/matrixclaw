@@ -3,9 +3,14 @@ package controlplane
 import (
 	"context"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/Suren878/matrixclaw/internal/api"
+	mcpbridge "github.com/Suren878/matrixclaw/internal/mcp"
+	"github.com/Suren878/matrixclaw/internal/mcp/mcptest"
+	mcpmodule "github.com/Suren878/matrixclaw/internal/modules/mcp"
 	"github.com/Suren878/matrixclaw/internal/setup"
 )
 
@@ -135,4 +140,66 @@ func TestMCPHeaderIsSetAsASecretAndShownMasked(t *testing.T) {
 	if cfg, _ := service.Load(); len(cfg.Modules.MCP.Servers[0].Headers) != 0 {
 		t.Fatalf("headers after removal = %v", cfg.Modules.MCP.Servers[0].Headers)
 	}
+}
+
+func TestMCPSignInFromAnotherMachinesBrowserConnectsTheServer(t *testing.T) {
+	auth := mcptest.NewAuthServer(t)
+	endpoint := mcptest.NewProtectedServer(t, auth)
+	store := setup.NewFileStore(filepath.Join(t.TempDir(), "setup.json"))
+	if err := store.Save(setup.Config{Version: setup.CurrentVersion, Daemon: setup.DaemonConfig{HTTPAddr: "127.0.0.1:8114"}, Modules: setup.ModulesConfig{MCP: setup.MCPConfig{Enabled: true, Servers: []setup.MCPServerConfig{
+		{ID: "files", Enabled: true, Transport: "http", Endpoint: endpoint, TimeoutSeconds: 5},
+	}}}}); err != nil {
+		t.Fatal(err)
+	}
+	service := setup.NewService(store)
+	module := mcpmodule.New(nil, mcpbridge.NewOAuth(filepath.Join(t.TempDir(), "mcp-oauth.json"), nil))
+	t.Cleanup(func() { _ = module.Close() })
+	reload := func(ctx context.Context) error {
+		cfg, err := service.Load()
+		if err != nil {
+			return err
+		}
+		return module.Apply(ctx, cfg)
+	}
+	if err := reload(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	daemon := newAPIDaemon(t, api.Deps{Setup: service, Reload: reload, Modules: api.Modules{MCP: module}})
+
+	if info := pickerRowInfo(t, daemon.run("/modules mcp open files"), "sign_in"); info != "Sign-in required" {
+		t.Fatalf("before sign-in: %q", info)
+	}
+	started := screenOf[PickerData](t, daemon.run("/modules mcp sign-in files"))
+	address := regexp.MustCompile(`http://\S+/authorize\?\S+`).FindString(started.Meta)
+	if address == "" || !strings.Contains(started.Meta, "http://127.0.0.1:8114/v1/mcp/oauth/callback") {
+		t.Fatalf("sign-in screen = %q", started.Meta)
+	}
+	landed := mcptest.Approve(t, address)
+	paste := daemon.run("/modules mcp sign-in-paste files")
+	if !screenOf[PromptData](t, paste).Sensitive {
+		t.Fatalf("paste prompt = %+v", paste)
+	}
+	server := daemon.answer(paste, landed)
+	if info := pickerRowInfo(t, server, "sign_in"); info != "Signed in" {
+		t.Fatalf("after sign-in: %q", info)
+	}
+	if got := len(module.Tools()); got != 1 {
+		t.Fatalf("tools after sign-in = %d", got)
+	}
+
+	daemon.run("/modules mcp sign-out files")
+	if got := len(module.Tools()); got != 0 {
+		t.Fatalf("tools after sign-out = %d", got)
+	}
+}
+
+func pickerRowInfo(t *testing.T, result Result, id string) string {
+	t.Helper()
+	for _, item := range screenOf[PickerData](t, result).Items {
+		if item.ID == id {
+			return item.Info
+		}
+	}
+	t.Fatalf("no row %s in %+v", id, result)
+	return ""
 }

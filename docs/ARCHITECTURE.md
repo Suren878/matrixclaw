@@ -55,7 +55,7 @@ flowchart LR
 | `internal/providers` | provider adapters (`ai/*`), catalog, model metadata, wire quirks |
 | `internal/sessionllm` | the provider runtimes sessions pick from |
 | `internal/externalagents` | external agent registry, adapters (`claudecode`, `codexapp`) and the reply builder (`reply`) |
-| `internal/mcp` | MCP client and the `matrixclaw mcp serve` stdio server |
+| `internal/mcp` | MCP client (headers, OAuth sign-in and its token store) and the `matrixclaw mcp serve` stdio server; `mcptest` serves MCP and OAuth servers for tests |
 | `internal/automation` | reminders and scheduled AI tasks; each job keeps its client's capabilities and delivery address |
 | `internal/skills` | skills library: skill directories, their rows in the store's schema, install (local, plugin, Hermes tree, GitHub clone), the `skill_*` tools |
 | `internal/setup` | typed `setup.json`, provider config, service files |
@@ -85,7 +85,9 @@ servers and closes external agents and modules.
   and then only with an API token.
 - Auth: `Authorization: Bearer <token>` (constant-time compare). The token is
   `daemon.api_token` in setup.json (setup generates it) or
-  `MATRIXCLAW_API_TOKEN`. `GET /v1/health` is open.
+  `MATRIXCLAW_API_TOKEN`. `GET /v1/health` is open, and so is
+  `GET /v1/mcp/oauth/callback`, where a browser returns from an MCP server's
+  sign-in: only the random state of a sign-in in progress makes it act.
 - Roles: a client asserts who it acts for in `X-Matrixclaw-Role` (`owner`,
   `member`, `guest`; absent means owner). Every caller holds the token, so the
   daemon trusts the header as it trusts the token. Telegram sets it from the
@@ -485,7 +487,8 @@ provider and model.
 - `read`, `grep` and the file-changing tools refuse credential files: the
   places their owners register at daemon start with `tools.ProtectCredentials`
   (`setup`: setup.json and `daemon.env`; `openaicodex`: the auth directory and
-  the Codex CLI's auth.json; `claudecode`: the Claude Code login; the daemon:
+  the Codex CLI's auth.json; `claudecode`: the Claude Code login; `mcp`: the
+  MCP servers' OAuth tokens, `mcp-oauth.json`; the daemon:
   `hooks-trust.json`), everything
   inside them and their backups. A read-only call on a place where keys
   usually live (`tools.HoldsSecrets`: `~/.ssh`, `~/.aws`, ...) asks when no

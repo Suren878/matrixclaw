@@ -17,3 +17,12 @@ func StateHome() string {
 	}
 	return os.TempDir()
 }
+
+// AuthDir is where MatrixClaw keeps login tokens: $MATRIXCLAW_AUTH_DIR, else
+// the auth directory under StateHome.
+func AuthDir() string {
+	if dir := strings.TrimSpace(os.Getenv("MATRIXCLAW_AUTH_DIR")); dir != "" {
+		return dir
+	}
+	return filepath.Join(StateHome(), "matrixclaw", "auth")
+}

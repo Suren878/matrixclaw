@@ -12,6 +12,7 @@ import (
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/memory"
 	"github.com/Suren878/matrixclaw/internal/modules"
+	mcpmodule "github.com/Suren878/matrixclaw/internal/modules/mcp"
 	voicemodule "github.com/Suren878/matrixclaw/internal/modules/voice"
 	"github.com/Suren878/matrixclaw/internal/modules/voice/realtime"
 	"github.com/Suren878/matrixclaw/internal/setup"
@@ -39,6 +40,7 @@ type Deps struct {
 type Modules struct {
 	Set      *modules.Set
 	TTS, STT *voicemodule.Module
+	MCP      *mcpmodule.Module
 }
 
 type Server struct {
@@ -77,7 +79,7 @@ func (s *Server) requestAuthorized(r *http.Request) bool {
 	if s.APIToken == "" {
 		return true
 	}
-	if r.Method == http.MethodGet && r.URL.Path == "/v1/health" {
+	if r.Method == http.MethodGet && (r.URL.Path == "/v1/health" || r.URL.Path == mcpOAuthCallbackPath) {
 		return true
 	}
 	return constantTimeEqual(bearerToken(r.Header.Get("Authorization")), s.APIToken)
@@ -217,6 +219,10 @@ func (s *Server) routeTable() []route {
 		{"POST /v1/modules/mcp/servers", owner, s.handleMCPServerCreate},
 		{"PATCH /v1/modules/mcp/{id}/server", owner, s.handleMCPServerUpdate},
 		{"DELETE /v1/modules/mcp/{id}/server", owner, s.handleMCPServerDelete},
+		{"POST /v1/modules/mcp/{id}/sign-in", owner, s.handleMCPSignIn},
+		{"DELETE /v1/modules/mcp/{id}/sign-in", owner, s.handleMCPSignOut},
+		{"POST /v1/modules/mcp/sign-in/complete", owner, s.handleMCPSignInComplete},
+		{"GET " + mcpOAuthCallbackPath, open, s.handleMCPOAuthCallback},
 		{"GET /v1/modules/skills", open, s.handleSkills},
 		{"POST /v1/modules/skills", owner, s.handleSkillInstall},
 		{"POST /v1/modules/skills/drafts", owner, s.handleSkillDraft},

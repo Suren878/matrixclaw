@@ -33,9 +33,13 @@ type ServerConfig struct {
 	// the variable whose value it gets as a bearer token.
 	Headers        map[string]string
 	BearerTokenEnv string
-	ToolPrefix     string
-	ReadOnly       bool
-	Timeout        time.Duration
+	// OAuthClientID and OAuthClientSecret are a client registered for the
+	// server by hand; without them a sign-in registers one dynamically.
+	OAuthClientID     string
+	OAuthClientSecret string
+	ToolPrefix        string
+	ReadOnly          bool
+	Timeout           time.Duration
 }
 
 func NormalizeConfig(cfg Config) Config {

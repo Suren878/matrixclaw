@@ -61,6 +61,8 @@ func (d *Dispatcher) handleMCP(ctx context.Context, r Route) (Result, error) {
 		return d.setMCPServerField(ctx, serverID, r.arg(1), r.Value)
 	case mcpSetTransport:
 		return d.setMCPServerTransport(ctx, serverID, r.arg(1), r.Value)
+	case mcpSignIn, mcpSignInPaste, mcpSignInComplete, mcpSignOut:
+		return d.handleMCPSignIn(ctx, r, serverID)
 	case mcpDelete:
 		return d.mcpServerDeleteConfirm(ctx, serverID)
 	case mcpDeleteConfirm:
@@ -165,14 +167,52 @@ func (d *Dispatcher) mcpServerPicker(ctx context.Context, serverID string) (Resu
 	if !ok {
 		return textResult("MCP server not found: " + strings.TrimSpace(serverID)), nil
 	}
-	return Result{Screen: NewPickerData(PickerMCPServer, mcpServerTitle(server)).
+	picker := NewPickerData(PickerMCPServer, mcpServerTitle(server)).
 		Meta(mcpServerInfoText(server)).
 		Back(mcpRoot.command()).
 		Row("enabled", "Enabled", formatEnabled(server.Enabled), mcpServerEnabled.command(server.ID)).
-		Row("info", "Details", mcpServerTarget(server), mcpInfo.command(server.ID)).
+		Row("info", "Details", mcpServerTarget(server), mcpInfo.command(server.ID))
+	if mcpServerSignsIn(server) {
+		state := resp.SignIn[server.ID]
+		picker.Row("sign_in", "Sign in", mcpSignInText(state), mcpSignIn.command(server.ID))
+		if state == setup.MCPSignedIn {
+			picker.Action("sign_out", "Sign Out", "", mcpSignOut.command(server.ID))
+		}
+	}
+	return Result{Screen: picker.
 		Action("edit", "Edit Config", "", mcpEdit.command(server.ID)).
 		Danger("delete", "Delete Server", "", mcpDelete.command(server.ID)).
 		Build()}, nil
+}
+
+// handleMCPSignIn runs the sign-in verbs on an http server without fixed
+// authorization.
+func (d *Dispatcher) handleMCPSignIn(ctx context.Context, r Route, serverID string) (Result, error) {
+	resp, err := d.daemon.MCPConfig(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	server, ok := findExternalMCPServer(resp.Config.Servers, serverID)
+	if !ok || !mcpServerSignsIn(server) {
+		return textResult("No MCP server to sign in to: " + strings.TrimSpace(serverID)), nil
+	}
+	switch r.Verb {
+	case mcpSignInPaste:
+		return d.mcpSignInPastePrompt(server), nil
+	case mcpSignInComplete:
+		return d.completeMCPSignIn(ctx, server, r.Value)
+	case mcpSignOut:
+		return d.signOutMCPServer(ctx, server)
+	default:
+		return d.mcpSignInScreen(ctx, server)
+	}
+}
+
+// mcpServerSignsIn reports whether a server authorizes through OAuth: an
+// http server without its own Authorization header or token variable.
+func mcpServerSignsIn(server setup.MCPServerConfig) bool {
+	_, header := server.Headers["Authorization"]
+	return server.Transport == "http" && !header && server.BearerTokenEnv == ""
 }
 
 func (d *Dispatcher) mcpServerEditForm(ctx context.Context, serverID string) (Result, error) {
@@ -192,6 +232,8 @@ func (d *Dispatcher) mcpServerEditForm(ctx context.Context, serverID string) (Re
 		{ID: "endpoint", Label: "Endpoint", Value: server.Endpoint},
 		{ID: "headers", Label: "Headers", Value: mcpHeadersText(server.Headers)},
 		{ID: "bearer_token_env", Label: "Bearer Token Env", Value: server.BearerTokenEnv},
+		{ID: "oauth_client_id", Label: "OAuth Client ID", Value: server.OAuthClientID},
+		{ID: "oauth_client_secret", Label: "OAuth Client Secret", Value: server.OAuthClientSecret},
 		{ID: "tool_prefix", Label: "Tool Prefix", Value: server.ToolPrefix},
 		{ID: "read_only", Label: "Read Only", Value: formatEnabled(server.ReadOnly)},
 		{ID: "timeout", Label: "Timeout Seconds", Value: formatInt(server.TimeoutSeconds)},
@@ -225,7 +267,7 @@ func (d *Dispatcher) mcpServerFieldPrompt(ctx context.Context, serverID string, 
 		Value:         value,
 		Submit:        mcpSet.command(server.ID, field),
 		CancelCommand: mcpEdit.command(server.ID),
-		Sensitive:     field == "headers",
+		Sensitive:     field == "headers" || field == "oauth_client_secret",
 	}}, nil
 }
 
@@ -446,6 +488,10 @@ func mcpServerFieldPromptText(server setup.MCPServerConfig, field string) (title
 		return "MCP Header (Name: value; an empty value removes it)", "", "Authorization: Bearer ..."
 	case "bearer_token_env":
 		return "Bearer Token Variable", server.BearerTokenEnv, "GITHUB_TOKEN"
+	case "oauth_client_id":
+		return "OAuth Client ID (only when the server offers no registration)", server.OAuthClientID, "client id"
+	case "oauth_client_secret":
+		return "OAuth Client Secret", "", "client secret"
 	case "tool_prefix":
 		return "MCP Tool Prefix", server.ToolPrefix, server.ID
 	case "read_only":
@@ -476,6 +522,10 @@ func mcpServerUpdateForField(field string, value string) (setup.MCPServerUpdate,
 		return setup.MCPServerUpdate{Headers: map[string]string{strings.TrimSpace(name): strings.TrimSpace(headerValue)}}, true
 	case "bearer_token_env":
 		return setup.MCPServerUpdate{BearerTokenEnv: &value}, true
+	case "oauth_client_id":
+		return setup.MCPServerUpdate{OAuthClientID: &value}, true
+	case "oauth_client_secret":
+		return setup.MCPServerUpdate{OAuthClientSecret: &value}, true
 	case "tool_prefix":
 		return setup.MCPServerUpdate{ToolPrefix: &value}, true
 	case "read_only":

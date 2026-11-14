@@ -61,6 +61,7 @@ Or edit `setup.json` directly:
 | `endpoint` | URL of an http server. |
 | `headers` | Headers sent with every request to an http server, such as `{"Authorization": "Bearer ..."}`. Values are secrets: every client, the owner's included, sees them masked. Names are stored in canonical form; the transport's own headers (`Content-Type`, `Accept`, `Mcp-Session-Id`, ...) are refused. |
 | `bearer_token_env` | Variable holding a token an http server gets as `Authorization: Bearer <token>`; read when the server connects. It is kept in `daemon.env` like provider keys and hidden from commands and stdio servers. Set it or an `Authorization` header, not both. |
+| `oauth_client_id`, `oauth_client_secret` | A client registered by hand with the server's authorization server, for servers that offer no dynamic registration. The secret is shown masked. |
 | `tool_prefix` | Prefix of the tool IDs; defaults to the ID. Must be unique. |
 | `read_only` | Treat every tool of this server as read-only (no approval). |
 | `timeout_seconds` | Connect timeout (default 15 s) and per-call timeout (default 2 min). Servers added from `/modules` get 30. |
@@ -69,6 +70,53 @@ A stdio server needs a `command` and an http server an `endpoint`; an
 incomplete entry is refused when saved from `/modules` and skipped when read
 from the file. The ID and the tool prefix `browser` are reserved for the
 [Browser module](BROWSER.md).
+
+### Sign in with OAuth
+
+An http server without an `Authorization` header or `bearer_token_env` can
+ask for a sign-in: its connect fails with "the server asks for sign-in", and
+its screen in `/modules mcp` shows **Sign in** (`Sign-in required`). Sign-in
+follows the MCP authorization spec (2026-07-28):
+
+1. The daemon sends the server an unauthenticated request and reads the
+   `WWW-Authenticate` challenge of its 401: the `resource_metadata` URL and the
+   `scope` it asks for.
+2. It fetches the protected resource metadata (RFC 9728) from that URL, else
+   from `/.well-known/oauth-protected-resource/<endpoint path>`, else from the
+   root. Its `resource` must be the endpoint or a parent path on the same
+   origin; tokens are asked for that resource (RFC 8707, in the authorization,
+   code and refresh requests).
+3. It fetches the first authorization server's metadata from the OAuth, then
+   the OpenID Connect well-known URLs, and refuses a document whose `issuer`
+   differs, endpoints that are not HTTPS (plain HTTP only to a loopback host)
+   and a server without `S256` in `code_challenge_methods_supported`.
+4. Client: `oauth_client_id` when set, else the client it registered with the
+   same issuer and redirect before, else dynamic registration (RFC 7591:
+   `application_type: native`, no client secret, `refresh_token` grant).
+   Client ID metadata documents are not used: MatrixClaw hosts no HTTPS
+   document to name as its client.
+5. Scopes are the challenge's, else the metadata's `scopes_supported`, plus
+   `offline_access` when the authorization server lists it.
+6. The screen shows the authorization URL (PKCE S256, random state). The
+   redirect is the daemon itself, `http://127.0.0.1:<daemon port>/v1/mcp/oauth/callback`,
+   a route that needs no API token: the sign-in's state authorizes it. A
+   browser on the daemon's machine lands there and the sign-in completes.
+   A browser on another machine (a phone, a laptop reaching a headless
+   server) ends on a page that does not load: copy its address and paste it
+   with **Paste the address**. Either way the `iss` of the answer is checked
+   (RFC 9207), the code is exchanged and the server reconnects.
+
+Tokens live outside setup.json in `mcp-oauth.json` in the auth directory
+(`$MATRIXCLAW_AUTH_DIR`, else `~/.local/state/matrixclaw/auth`), mode 0600,
+changed under a file lock; file tools refuse it. An access token is refreshed
+a minute before it expires, keeping a rotated refresh token; a refused
+refresh drops the tokens and the server asks for sign-in again. Tokens are
+sent only to the endpoint they were issued for: changing a server's endpoint
+needs a new sign-in. **Sign Out** forgets them and disconnects the server. A
+sign-in in progress expires after 10 minutes.
+
+Not implemented: the step-up flow for a 403 `insufficient_scope` at a call
+(sign in again), and client ID metadata documents.
 
 ### How servers run
 

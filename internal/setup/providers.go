@@ -101,6 +101,8 @@ func normalizeMCPConfig(cfg MCPConfig) MCPConfig {
 		server.Env = trimStringMap(server.Env)
 		server.Headers = normalizeMCPHeaders(server.Headers)
 		server.BearerTokenEnv = strings.TrimSpace(server.BearerTokenEnv)
+		server.OAuthClientID = strings.TrimSpace(server.OAuthClientID)
+		server.OAuthClientSecret = strings.TrimSpace(server.OAuthClientSecret)
 		if server.ID == "" {
 			continue
 		}

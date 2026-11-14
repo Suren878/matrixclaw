@@ -66,6 +66,9 @@ func validateMCPServerAuth(key string, server MCPServerConfig) error {
 			return fmt.Errorf("%s.headers: the value of %s is not a valid header value", key, name)
 		}
 	}
+	if server.OAuthClientSecret != "" && server.OAuthClientID == "" {
+		return fmt.Errorf("%s: oauth_client_secret needs oauth_client_id", key)
+	}
 	if server.BearerTokenEnv == "" {
 		return nil
 	}

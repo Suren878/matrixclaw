@@ -42,7 +42,7 @@ func mcpServer(t *testing.T, ids ...string) string {
 }
 
 func countingModule(extra ExtraServer) (*Module, *atomic.Int32) {
-	m := New(extra)
+	m := New(extra, nil)
 	var connects atomic.Int32
 	connect := m.connect
 	m.connect = func(ctx context.Context, cfg mcpbridge.ServerConfig) (session, error) {

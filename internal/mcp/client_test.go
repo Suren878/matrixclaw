@@ -9,6 +9,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/Suren878/matrixclaw/internal/mcp/mcptest"
 	"github.com/Suren878/matrixclaw/internal/tools"
 )
 
@@ -38,25 +39,25 @@ func TestBrowserToolsAskUnlessTheyOnlyReadThePage(t *testing.T) {
 }
 
 func TestHTTPServerGetsItsHeadersAndBearerToken(t *testing.T) {
-	server := newTestServer(t, nil, func(w http.ResponseWriter, r *http.Request) bool {
+	server := mcptest.NewServer(t, nil, func(w http.ResponseWriter, r *http.Request) bool {
 		if r.Header.Get("X-Team") != "core" {
 			http.Error(w, "no team", http.StatusForbidden)
 			return false
 		}
-		return bearerGuard("s3cret")(w, r)
+		return mcptest.BearerGuard("s3cret")(w, r)
 	})
 	cfg := ServerConfig{ID: "docs", Transport: TransportHTTP, Endpoint: server.URL, Timeout: 5 * time.Second}
 
-	if _, err := Connect(t.Context(), cfg); err == nil {
+	if _, err := Connect(t.Context(), cfg, nil); err == nil {
 		t.Fatal("connected without credentials")
 	}
 	t.Setenv("DOCS_TOKEN", "")
 	cfg.Headers, cfg.BearerTokenEnv = map[string]string{"X-Team": "core"}, "DOCS_TOKEN"
-	if _, err := Connect(t.Context(), cfg); err == nil || !strings.Contains(err.Error(), "DOCS_TOKEN is not set") {
+	if _, err := Connect(t.Context(), cfg, nil); err == nil || !strings.Contains(err.Error(), "DOCS_TOKEN is not set") {
 		t.Fatalf("connect with an unset variable = %v", err)
 	}
 	t.Setenv("DOCS_TOKEN", "s3cret")
-	session, err := Connect(t.Context(), cfg)
+	session, err := Connect(t.Context(), cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

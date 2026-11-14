@@ -17,12 +17,13 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 	s.writeMCPConfigResponse(w, r, cfg)
 }
 
-// mcpConfigView is cfg as a client in role sees it: header values masked,
-// and for anyone but the owner the env values too.
+// mcpConfigView is cfg as a client in role sees it: header values and the
+// OAuth client secret masked, and for anyone but the owner the env values too.
 func mcpConfigView(cfg setup.MCPConfig, role core.Role) setup.MCPConfig {
 	cfg.Servers = slices.Clone(cfg.Servers)
 	for i := range cfg.Servers {
 		cfg.Servers[i].Headers = maskedValues(cfg.Servers[i].Headers)
+		cfg.Servers[i].OAuthClientSecret = setup.MaskSecret(cfg.Servers[i].OAuthClientSecret)
 		if role != core.RoleOwner {
 			cfg.Servers[i].Env = maskedValues(cfg.Servers[i].Env)
 		}
@@ -92,7 +93,12 @@ func (s *Server) handleMCPServerDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) writeMCPConfigResponse(w http.ResponseWriter, r *http.Request, cfg setup.MCPConfig) {
+	var signIn map[string]string
+	if s.Modules.MCP != nil {
+		signIn = s.Modules.MCP.SignInStates(cfg)
+	}
 	writeJSON(w, http.StatusOK, setup.MCPConfigResponse{
+		SignIn:  signIn,
 		Config:  mcpConfigView(cfg, roleOf(r)),
 		Enabled: cfg.Enabled,
 		Status:  setup.MCPConfigStatus(cfg),

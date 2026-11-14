@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -22,6 +23,7 @@ import (
 // that stopped is started again on the next call.
 type Session struct {
 	server ServerConfig
+	auth   *OAuth
 	tools  []*sdk.Tool
 	// calls serialises calls on the session; mu guards the connection.
 	calls  sync.Mutex
@@ -31,17 +33,19 @@ type Session struct {
 	closed bool
 }
 
-// Connect starts or reaches the server and lists its tools.
-func Connect(ctx context.Context, cfg ServerConfig) (*Session, error) {
-	conn, done, serverTools, err := dial(ctx, cfg)
+// Connect starts or reaches the server and lists its tools; auth signs
+// requests to an http server in, nil sends none of its tokens.
+func Connect(ctx context.Context, cfg ServerConfig, auth *OAuth) (*Session, error) {
+	conn, done, serverTools, err := dial(ctx, cfg, auth)
 	if err != nil {
 		return nil, err
 	}
-	return &Session{server: cfg, tools: serverTools, conn: conn, done: done}, nil
+	return &Session{server: cfg, auth: auth, tools: serverTools, conn: conn, done: done}, nil
 }
 
-// dial connects to the server; done is closed when the connection ends.
-func dial(ctx context.Context, cfg ServerConfig) (*sdk.ClientSession, <-chan struct{}, []*sdk.Tool, error) {
+// dial connects to the server; done is closed when the connection ends. An
+// http server refusing the connect with 401 asks for a sign-in.
+func dial(ctx context.Context, cfg ServerConfig, auth *OAuth) (*sdk.ClientSession, <-chan struct{}, []*sdk.Tool, error) {
 	timeout := cfg.Timeout
 	if timeout <= 0 {
 		timeout = 15 * time.Second
@@ -53,11 +57,15 @@ func dial(ctx context.Context, cfg ServerConfig) (*sdk.ClientSession, <-chan str
 		Name:    "matrixclaw",
 		Version: "1.0.0",
 	}, &sdk.ClientOptions{Capabilities: &sdk.ClientCapabilities{}})
-	transport, err := serverTransport(cfg)
+	var refused atomic.Bool
+	transport, err := serverTransport(cfg, auth, &refused)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	conn, err := client.Connect(connectCtx, transport, nil)
+	if err != nil && refused.Load() {
+		return nil, nil, nil, fmt.Errorf("mcp: connect %s: %w", textutil.FirstNonEmpty(cfg.Name, cfg.ID), ErrSignInRequired)
+	}
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("mcp: connect %s: %w", textutil.FirstNonEmpty(cfg.Name, cfg.ID), err)
 	}
@@ -114,7 +122,7 @@ func (s *Session) callTool(ctx context.Context, params *sdk.CallToolParams) (*sd
 	s.calls.Lock()
 	defer s.calls.Unlock()
 	if !s.Alive() {
-		conn, done, _, err := dial(ctx, s.server)
+		conn, done, _, err := dial(ctx, s.server, s.auth)
 		if err != nil {
 			return nil, err
 		}
@@ -136,9 +144,9 @@ func (s *Session) callTool(ctx context.Context, params *sdk.CallToolParams) (*sd
 	return conn.CallTool(ctx, params)
 }
 
-func serverTransport(cfg ServerConfig) (sdk.Transport, error) {
+func serverTransport(cfg ServerConfig, auth *OAuth, refused *atomic.Bool) (sdk.Transport, error) {
 	if cfg.Transport == TransportHTTP {
-		return httpTransport(cfg)
+		return httpTransport(cfg, auth, refused)
 	}
 	cmd := exec.Command(cfg.Command, cfg.Args...)
 	environ := cfg.Environ

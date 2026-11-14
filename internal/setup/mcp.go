@@ -74,6 +74,8 @@ func normalizeMCPServerForCreate(server MCPServerConfig) MCPServerConfig {
 	server.Env = trimStringMap(server.Env)
 	server.Headers = normalizeMCPHeaders(server.Headers)
 	server.BearerTokenEnv = strings.TrimSpace(server.BearerTokenEnv)
+	server.OAuthClientID = strings.TrimSpace(server.OAuthClientID)
+	server.OAuthClientSecret = strings.TrimSpace(server.OAuthClientSecret)
 	return server
 }
 
@@ -110,6 +112,12 @@ func (s *Service) UpdateMCPServer(serverID string, update MCPServerUpdate) (MCPC
 			}
 			if update.BearerTokenEnv != nil {
 				cfg.Servers[i].BearerTokenEnv = *update.BearerTokenEnv
+			}
+			if update.OAuthClientID != nil {
+				cfg.Servers[i].OAuthClientID = *update.OAuthClientID
+			}
+			if update.OAuthClientSecret != nil {
+				cfg.Servers[i].OAuthClientSecret = *update.OAuthClientSecret
 			}
 			if update.ToolPrefix != nil {
 				cfg.Servers[i].ToolPrefix = *update.ToolPrefix
