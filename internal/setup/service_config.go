@@ -34,6 +34,9 @@ func (cfg Config) Validate() error {
 			return errors.New("telegram allowed user id must be numeric")
 		}
 	}
+	if spend := cfg.Daemon.Spend; spend.Session < 0 || spend.Day < 0 {
+		return errors.New("daemon spend limits must not be negative")
+	}
 	seen := map[string]bool{}
 	for _, provider := range cfg.Providers {
 		if err := provider.validate(); err != nil {
