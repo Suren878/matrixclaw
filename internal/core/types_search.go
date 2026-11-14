@@ -2,14 +2,17 @@ package core
 
 import "time"
 
-// SearchFilter selects the messages a search looks in. Conversation keeps
-// what the user and the assistant said in sessions clients list; WorkingDir
-// keeps sessions in that directory or below it; Since and Until bound when
-// a message was written.
+// SearchFilter selects the messages a search looks in. AnyWord matches a
+// message holding any word of Query instead of every word; Conversation
+// keeps what the user and the assistant said in sessions clients list,
+// outside ExceptRunID; WorkingDir keeps sessions in that directory or below
+// it; Since and Until bound when a message was written.
 type SearchFilter struct {
 	Query        string
+	AnyWord      bool
 	SessionID    string
 	Conversation bool
+	ExceptRunID  string
 	WorkingDir   string
 	Since        time.Time
 	Until        time.Time
@@ -38,6 +41,9 @@ type SessionSearchResult struct {
 }
 
 type SessionSearchReport struct {
-	Query    string                `json:"query"`
+	Query string `json:"query"`
+	// AnyWord marks matches of some of the query's words, found when no
+	// message held all of them.
+	AnyWord  bool                  `json:"any_word,omitempty"`
 	Sessions []SessionSearchResult `json:"sessions"`
 }

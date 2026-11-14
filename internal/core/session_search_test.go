@@ -40,6 +40,18 @@ func searchSession(t *testing.T, db *store.SQLiteStore, id string, role core.Rol
 	return run
 }
 
+// laterRun stores another run of earlier's session, acting for the same role.
+func laterRun(t *testing.T, db *store.SQLiteStore, earlier core.Run) core.Run {
+	t.Helper()
+	run := earlier
+	run.ID, run.UserMessageID = earlier.ID+"_later", earlier.UserMessageID+"_later"
+	user := transcript.Message{ID: run.UserMessageID, SessionID: run.SessionID, RunID: run.ID, Role: transcript.MessageRoleUser, Content: "what did we say?", CreatedAt: run.StartedAt, UpdatedAt: run.StartedAt}
+	if err := db.AcceptMessage(context.Background(), user, run); err != nil {
+		t.Fatal(err)
+	}
+	return run
+}
+
 func sessionSearch(t *testing.T, app *core.Core, run core.Run, args string) tools.Result {
 	t.Helper()
 	result, err := core.NewSessionSearchTool(app).Execute(context.Background(), tools.Call{SessionID: run.SessionID, RunID: run.ID, Args: json.RawMessage(args)})
@@ -82,6 +94,13 @@ func TestSessionSearchFindsWhatWasSaidInEarlierSessions(t *testing.T) {
 		}
 	}
 
+	if some := sessionSearch(t, app, current, `{"query":"zebra unicorn"}`); !strings.Contains(some.Content, "No message holds every word") || !strings.Contains(some.Content, "msg_reply") {
+		t.Fatalf("search with a word nobody said = %q", some.Content)
+	}
+	if own := sessionSearch(t, app, current, `{"query":"question"}`); !strings.Contains(own.Content, "msg_earlier") || strings.Contains(own.Content, "msg_current") {
+		t.Fatalf("search shows the run's own message or misses an earlier one:\n%s", own.Content)
+	}
+
 	around := sessionSearch(t, app, current, `{"message_id":"msg_reply"}`)
 	if around.IsError() || !strings.Contains(around.Content, "question in earlier") || !strings.Contains(around.Content, "keeps rollbacks cheap") || strings.Contains(around.Content, "tool result") {
 		t.Fatalf("around = %+v", around)
@@ -94,7 +113,7 @@ func TestSessionSearchOfAMemberOrGuestRunStaysInItsSession(t *testing.T) {
 	defer cleanup()
 	searchSession(t, db, "owners", core.RoleOwner, false, transcript.Message{ID: "msg_secret", Role: transcript.MessageRoleAssistant, Content: "The owner's zebra plan."})
 	for _, role := range []core.Role{core.RoleMember, core.RoleGuest} {
-		run := searchSession(t, db, "chat_"+string(role), role, false, transcript.Message{ID: "msg_own_" + string(role), Role: transcript.MessageRoleAssistant, Content: "A zebra of this chat."})
+		run := laterRun(t, db, searchSession(t, db, "chat_"+string(role), role, false, transcript.Message{ID: "msg_own_" + string(role), Role: transcript.MessageRoleAssistant, Content: "A zebra of this chat."}))
 
 		found := sessionSearch(t, app, run, `{"query":"zebra"}`)
 		if !strings.Contains(found.Content, "msg_own_"+string(role)) || strings.Contains(found.Content, "msg_secret") {

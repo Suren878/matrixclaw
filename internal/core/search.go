@@ -53,7 +53,7 @@ type sessionSearchTool struct {
 func (t *sessionSearchTool) Spec() tools.Spec {
 	return tools.Spec{
 		ID:              sessionSearchToolName,
-		Description:     "Search what you and the user said in earlier sessions (tool output is not searched); matches come back grouped by session with their message ids, best first. All words must appear in a message; a word ending in * matches words it starts. Narrow with session_id, working_dir (sessions in that directory or below), since and until (YYYY-MM-DD or RFC 3339). Pass message_id alone to read the messages around a match. Use it when the user refers to an earlier conversation (\"like last time\", \"the bug we discussed\") or when past decisions matter to the task.",
+		Description:     "Search what you and the user said in earlier sessions (tool output is not searched); matches come back grouped by session with their message ids, best first. A match holds every word of the query, or when no message does, some of them; a word ending in * matches words it starts. The current run's own messages are left out. Narrow with session_id, working_dir (sessions in that directory or below), since and until (YYYY-MM-DD or RFC 3339). Pass message_id alone to read the messages around a match. Use it when the user refers to an earlier conversation (\"like last time\", \"the bug we discussed\") or when past decisions matter to the task.",
 		Effect:          tools.EffectReadOnly,
 		Namespace:       "core.memory",
 		Category:        tools.CategoryAutomation,
@@ -86,7 +86,7 @@ func (t *sessionSearchTool) Execute(ctx context.Context, call tools.Call) (tools
 	if strings.TrimSpace(input.Query) == "" && strings.TrimSpace(input.MessageID) != "" {
 		result, err = t.app.readAround(ctx, reach, strings.TrimSpace(input.MessageID))
 	} else {
-		result, err = t.app.searchSessions(ctx, reach, call.SessionID, input)
+		result, err = t.app.searchSessions(ctx, reach, call, input)
 	}
 	if errors.Is(err, ErrInvalidInput) || errors.Is(err, ErrNotFound) {
 		return tools.Result{Content: err.Error(), Status: tools.ResultStatusError}, nil
@@ -112,8 +112,10 @@ func (c *Core) searchReach(ctx context.Context, call tools.Call) (string, error)
 	return call.SessionID, nil
 }
 
-func (c *Core) searchSessions(ctx context.Context, reach string, current string, input sessionSearchInput) (tools.Result, error) {
-	filter := SearchFilter{Query: input.Query, SessionID: strings.TrimSpace(input.SessionID), Conversation: true, WorkingDir: cleanSearchDir(input.WorkingDir), Limit: input.Limit}
+// searchSessions searches for messages holding every word of the query, or
+// when none does, any of them; the call's own run is left out.
+func (c *Core) searchSessions(ctx context.Context, reach string, call tools.Call, input sessionSearchInput) (tools.Result, error) {
+	filter := SearchFilter{Query: input.Query, SessionID: strings.TrimSpace(input.SessionID), Conversation: true, ExceptRunID: call.RunID, WorkingDir: cleanSearchDir(input.WorkingDir), Limit: input.Limit}
 	if filter.Limit <= 0 || filter.Limit > 3*sessionSearchLimit {
 		filter.Limit = sessionSearchLimit
 	}
@@ -131,10 +133,14 @@ func (c *Core) searchSessions(ctx context.Context, reach string, current string,
 		return tools.Result{}, err
 	}
 	report, err := c.Search(ctx, filter)
+	if err == nil && len(report.Results) == 0 && len(strings.Fields(filter.Query)) > 1 {
+		filter.AnyWord = true
+		report, err = c.Search(ctx, filter)
+	}
 	if err != nil {
 		return tools.Result{}, err
 	}
-	grouped := SessionSearchReport{Query: report.Query, Sessions: []SessionSearchResult{}}
+	grouped := SessionSearchReport{Query: report.Query, AnyWord: filter.AnyWord, Sessions: []SessionSearchResult{}}
 	index := map[string]int{}
 	for _, match := range report.Results {
 		pos, ok := index[match.SessionID]
@@ -149,15 +155,22 @@ func (c *Core) searchSessions(ctx context.Context, reach string, current string,
 		}
 		grouped.Sessions[pos].Matches = append(grouped.Sessions[pos].Matches, match)
 	}
-	return tools.Result{Content: formatSessionSearch(grouped, current, reach != ""), Metadata: grouped, Status: tools.ResultStatusSuccess}, nil
+	return tools.Result{Content: formatSessionSearch(grouped, call.SessionID, reach != ""), Metadata: grouped, Status: tools.ResultStatusSuccess}, nil
 }
 
 // readAround shows the conversation around one message of a session the
-// call may read.
+// call may read; the id may leave out its msg_ prefix.
 func (c *Core) readAround(ctx context.Context, reach string, messageID string) (tools.Result, error) {
 	message, err := c.store.GetMessage(ctx, messageID)
-	if err != nil {
+	if errors.Is(err, ErrNotFound) && !strings.HasPrefix(messageID, "msg_") {
+		messageID = "msg_" + messageID
+		message, err = c.store.GetMessage(ctx, messageID)
+	}
+	if errors.Is(err, ErrNotFound) {
 		return tools.Result{}, fmt.Errorf("%w: no message %s", ErrNotFound, messageID)
+	}
+	if err != nil {
+		return tools.Result{}, err
 	}
 	if reach != "" && message.SessionID != reach {
 		return tools.Result{}, fmt.Errorf("%w: this run may read only its own session", ErrInvalidInput)
@@ -193,6 +206,9 @@ func formatSessionSearch(report SessionSearchReport, current string, ownOnly boo
 		return text + " Try fewer or other words."
 	}
 	lines := []string{fmt.Sprintf("Matches for %q, best first:", report.Query)}
+	if report.AnyWord {
+		lines[0] = fmt.Sprintf("No message holds every word of %q; matches of some of them, best first:", report.Query)
+	}
 	for _, found := range report.Sessions {
 		session := found.Session
 		head := fmt.Sprintf("- session %s %q, started %s", session.ID, session.Title, searchTime(session.CreatedAt))

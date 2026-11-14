@@ -15,9 +15,9 @@ import (
 const conversationClause = `m.role IN ('user', 'assistant') AND m.origin = '' AND m.compaction_json = '' AND m.content <> ''`
 
 func (s *SQLiteStore) SearchMessages(ctx context.Context, filter core.SearchFilter) ([]core.SearchResult, error) {
-	query := buildFTSQuery(filter.Query)
+	query := buildFTSQuery(filter.Query, filter.AnyWord)
 	if query == "" {
-		return nil, core.ErrInvalidInput
+		return nil, fmt.Errorf("%w: the search query has no words", core.ErrInvalidInput)
 	}
 	limit := filter.Limit
 	if limit <= 0 {
@@ -25,7 +25,7 @@ func (s *SQLiteStore) SearchMessages(ctx context.Context, filter core.SearchFilt
 	}
 	sqlQuery := `
 SELECT m.id, m.session_id, f.role,
-       snippet(message_fts, 1, '[', ']', '...', 16) AS snippet,
+       snippet(message_fts, 1, '[', ']', '...', 24) AS snippet,
        f.provider, f.model, bm25(message_fts) AS rank, m.created_at
 FROM message_fts f
 JOIN messages m ON m.seq = f.rowid
@@ -38,6 +38,10 @@ WHERE message_fts MATCH ?`
 	}
 	if filter.Conversation {
 		sqlQuery += " AND s.hidden = 0 AND " + conversationClause
+	}
+	if filter.ExceptRunID != "" {
+		sqlQuery += " AND m.run_id <> ?"
+		args = append(args, filter.ExceptRunID)
 	}
 	if filter.WorkingDir != "" {
 		sqlQuery += " AND (s.working_dir = ? OR substr(s.working_dir, 1, length(?) + 1) = ? || '/')"
@@ -128,9 +132,9 @@ func messageSearchContent(message transcript.Message) string {
 	return strings.Join(parts, "\n")
 }
 
-// buildFTSQuery matches messages holding every word of query; a word ending
-// in * matches the words it starts.
-func buildFTSQuery(query string) string {
+// buildFTSQuery matches messages holding every word of query, or with any
+// one of them; a word ending in * matches the words it starts.
+func buildFTSQuery(query string, any bool) string {
 	fields := strings.Fields(strings.TrimSpace(query))
 	terms := make([]string, 0, len(fields))
 	for _, field := range fields {
@@ -144,6 +148,9 @@ func buildFTSQuery(query string) string {
 			term += "*"
 		}
 		terms = append(terms, term)
+	}
+	if any {
+		return strings.Join(terms, " OR ")
 	}
 	return strings.Join(terms, " ")
 }
