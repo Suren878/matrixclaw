@@ -143,17 +143,23 @@ func (c *Core) RunSteps(ctx context.Context, runID string) ([]RunStep, error) {
 }
 
 // stepPricing names the configured providers whose models a run's steps
-// come from: its own, and the compact model's for summaries when set.
+// come from: its own, its fallbacks' in order, and the compact model's for
+// summaries when set.
 type stepPricing struct {
-	provider string
-	compact  string
+	provider  string
+	fallbacks []string
+	compact   string
 }
 
 func (p stepPricing) providerOf(step agent.Step) string {
-	if step.StopReason == agent.CompactStopReason && p.compact != "" {
+	switch {
+	case step.StopReason == agent.CompactStopReason && p.compact != "":
 		return p.compact
+	case step.Fallback > 0 && step.Fallback <= len(p.fallbacks):
+		return p.fallbacks[step.Fallback-1]
+	default:
+		return p.provider
 	}
-	return p.provider
 }
 
 // sessionPricing is the pricing of a session's runs: its provider as the

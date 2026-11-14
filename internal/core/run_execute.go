@@ -134,9 +134,12 @@ func (c *Core) nativeEngine(ctx context.Context, claimed claimedRun, session Ses
 		return agent.Task{}, nil, err
 	}
 	compact, compactWindow := c.compactRuntime(ctx)
+	fallbacks, fallbackProviders := c.fallbackModels(ctx, session)
+	pricing := c.sessionPricing(session, compact != nil)
+	pricing.fallbacks = fallbackProviders
 	batch := &toolBatch{}
 	engine := agent.New(agent.Config{
-		Journal:     coreJournal{c: c, batch: batch, pricing: c.sessionPricing(session, compact != nil)},
+		Journal:     coreJournal{c: c, batch: batch, pricing: pricing},
 		Tools:       coreTools{c: c, turn: turn, batch: batch, interrupted: claimed.Batch},
 		Approvals:   coreApprovals{c: c},
 		Inbox:       coreInbox{c: c, session: session, runID: run.ID},
@@ -168,7 +171,7 @@ func (c *Core) nativeEngine(ctx context.Context, claimed claimedRun, session Ses
 	if compact != nil {
 		task.CompactModel, task.CompactWindowTokens = compact, compactWindow
 	}
-	task.Fallbacks = c.fallbackModels(ctx, session)
+	task.Fallbacks = fallbacks
 	return task, engine, nil
 }
 

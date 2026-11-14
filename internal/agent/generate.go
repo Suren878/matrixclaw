@@ -40,6 +40,7 @@ func (r *run) recordStep(ctx context.Context, response providers.Response, stopR
 		MessageID:   messageID,
 		Retries:     r.retries.count,
 		RetryReason: r.retries.reason,
+		Fallback:    r.state.Fallbacks,
 	})
 }
 

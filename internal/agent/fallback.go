@@ -52,7 +52,7 @@ func (r *run) fallBack(ctx context.Context, gen generation, err error) (bool, er
 	case r.tools == nil:
 		r.offerTools(r.Tools.Specs(ctx), nil)
 	}
-	r.Journal.RecordStep(ctx, Step{RunID: r.task.RunID, Model: model, Provider: provider, StopReason: FallbackStopReason})
+	r.Journal.RecordStep(ctx, Step{RunID: r.task.RunID, Model: model, Provider: provider, StopReason: FallbackStopReason, Fallback: r.state.Fallbacks - 1})
 	if err := r.dropPartial(ctx, gen, "Generation failed; the run moved on to "+next.Label+"."); err != nil {
 		return false, err
 	}

@@ -8,7 +8,9 @@ External agents (Codex, Claude Code) report no steps and cost nothing here.
 
 ## Prices
 
-A step is priced when it is recorded, at the price its model has then:
+A step is priced when it is recorded, at the price its model has then (the
+fallback's provider for a step on a fallback model, the compact model's for
+a summary):
 `run_steps.cost_usd` and `cache_savings_usd` are stored with the step, so a
 later price change, or a price set in setup.json afterwards, never rewrites
 history. A model whose price is unknown leaves both NULL: `/usage` still

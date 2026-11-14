@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/providers"
@@ -76,5 +77,45 @@ func TestARunMovesToTheFallbackModelWhenItsProviderRefusesTheKey(t *testing.T) {
 	}
 	if !strings.Contains(note, "main-model failed") || !strings.Contains(note, "continues on BACKUP, model backup-model") || reply != "Answered by the backup." {
 		t.Fatalf("note = %q, reply = %q", note, reply)
+	}
+}
+
+// backupPricedLLMs prices only the backup provider's models.
+type backupPricedLLMs struct{ twoProviderLLMs }
+
+func (r backupPricedLLMs) Price(providerID string, _ string, _ time.Time) (providers.ModelPrice, bool) {
+	return providers.ModelPrice{Rates: providers.Rates{Input: 1, Output: 2}}, providerID == "backup"
+}
+
+func TestAStepOnAFallbackModelIsPricedAtItsProvidersPrice(t *testing.T) {
+	t.Parallel()
+	db, cleanup := newCrashRecoveryStore(t)
+	defer cleanup()
+	app := core.New(core.Config{Store: db, RunStarter: &recordingRunStarter{}})
+	ctx := context.Background()
+	main := identifiedRuntime{provider: "anthropic-compatible", model: "main-model", generationRuntimeFunc: func(context.Context, providers.Request) (providers.Response, error) {
+		return providers.Response{}, providers.NewAPIError("anthropic", 401, "authentication_error", "invalid x-api-key", nil)
+	}}
+	backup := identifiedRuntime{provider: "openai-compatible", model: "backup-model", generationRuntimeFunc: func(context.Context, providers.Request) (providers.Response, error) {
+		return providers.Response{Text: "Answered.", Provider: "openai-compatible", Model: "backup-model", Usage: providers.Usage{PromptTokens: 1_000_000, OutputTokens: 1000}}, nil
+	}}
+	app.SetSessionLLMs(backupPricedLLMs{twoProviderLLMs{main: main, backup: backup}})
+	app.SetTuning(core.Tuning{Fallbacks: []core.ModelRef{{Provider: "backup", Model: "backup-model"}}})
+	session, run := saveCrashRecoveryRun(t, db, "fallback_priced", core.RunStatusAccepted, false)
+	session.ProviderID, session.ModelID = "main", "main-model"
+	if err := db.UpdateSession(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := app.ExecuteRun(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	steps, err := db.ListRunSteps(ctx, run.ID)
+	if err != nil || len(steps) != 2 {
+		t.Fatalf("run steps = %+v, err = %v", steps, err)
+	}
+	if steps[0].ProviderID != "main" || steps[0].CostUSD != nil || steps[1].ProviderID != "backup" || steps[1].CostUSD == nil || *steps[1].CostUSD != 1.002 {
+		t.Fatalf("fallback step = %+v, backup step = %+v", steps[0], steps[1])
 	}
 }
