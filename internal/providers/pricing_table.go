@@ -39,14 +39,9 @@ func day(year int, month time.Month, d int) time.Time {
 }
 
 // builtinPrices are Standard-tier list prices read from each provider's
-// pricing page on 2026-11-14:
-//   - openai: developers.openai.com/api/docs/pricing
-//   - anthropic: platform.claude.com/docs/en/about-claude/pricing (5-minute cache writes)
-//   - gemini: ai.google.dev/gemini-api/docs/pricing (paid tier, text input)
-//   - deepseek: api-docs.deepseek.com/quick_start/pricing
-//   - xai: docs.x.ai/docs/models
-//   - zai: docs.z.ai/guides/overview/pricing
+// pricing page, named above its rows, on 2026-11-14.
 var builtinPrices = []builtinPrice{
+	// developers.openai.com/api/docs/pricing
 	{provider: "openai", models: []string{"gpt-6-astra"}, price: flat(rates(10, 1, 12.5, 50))},
 	{provider: "openai", models: []string{"gpt-6.1-sol"}, price: flat(rates(2, 0.1, 2.5, 10))},
 	{provider: "openai", models: []string{"gpt-6.1-terra"}, price: flat(rates(1, 0.05, 1.25, 5))},
@@ -67,6 +62,7 @@ var builtinPrices = []builtinPrice{
 	{provider: "openai", models: []string{"gpt-4o"}, price: flat(rates(2.5, 1.25, 2.5, 10))},
 	{provider: "openai", models: []string{"gpt-4o-mini"}, price: flat(rates(0.15, 0.075, 0.15, 0.6))},
 
+	// platform.claude.com/docs/en/about-claude/pricing, 5-minute cache writes
 	{provider: "anthropic", models: []string{"claude-fable-5-2"}, price: flat(rates(8, 0.2, 10, 40))},
 	{provider: "anthropic", models: []string{"claude-fable-5-1"}, price: flat(rates(10, 0.25, 12.5, 50))},
 	{provider: "anthropic", models: []string{"claude-fable-5"}, price: flat(rates(10, 1, 12.5, 50))},
@@ -79,6 +75,7 @@ var builtinPrices = []builtinPrice{
 	{provider: "anthropic", models: []string{"claude-haiku-5-5"}, price: longContext(rates(0.1, 0.01, 0.125, 0.5), 100_001, rates(0.5, 0.05, 0.625, 2.5))},
 	{provider: "anthropic", models: []string{"claude-haiku-4-5"}, price: flat(rates(1, 0.1, 1.25, 5))},
 
+	// ai.google.dev/gemini-api/docs/pricing, paid tier, text input
 	{provider: "gemini", models: []string{"gemini-4-carbon", "gemini-4-argon"}, price: flat(rates(2, 0.1, 2, 10))},
 	{provider: "gemini", models: []string{"gemini-4-carbon", "gemini-4-argon"}, from: day(2026, time.December, 1), price: flat(rates(4, 0.2, 4, 20))},
 	{provider: "gemini", models: []string{"gemini-4-hydrogen"}, price: flat(rates(1.5, 0.075, 1.5, 7.5))},
@@ -96,9 +93,11 @@ var builtinPrices = []builtinPrice{
 	// Gemma is free of charge and not offered on the paid tier.
 	{provider: "gemini", models: []string{"gemma-*"}, price: flat(Rates{})},
 
+	// api-docs.deepseek.com/quick_start/pricing
 	{provider: "deepseek", models: []string{"deepseek-flash", "deepseek-v4-flash"}, price: deepSeekPeak(rates(0.15, 0.003, 0.15, 0.6), rates(0.3, 0.006, 0.3, 1.2))},
 	{provider: "deepseek", models: []string{"deepseek-v4-pro"}, price: deepSeekPeak(rates(0.66, 0.022, 0.66, 1.98), rates(1.32, 0.044, 1.32, 3.96))},
 
+	// docs.x.ai/docs/models
 	{provider: "xai", models: []string{"grok-4.7", "grok-4.6"}, price: longContext(rates(2, 0.5, 2, 6), 200_000, rates(4, 1, 4, 12))},
 	{provider: "xai", models: []string{"grok-4.5", "grok-4.5-latest", "grok-build-latest"}, price: longContext(rates(2, 0.3, 2, 6), 200_000, rates(4, 0.6, 4, 12))},
 	{provider: "xai", models: []string{
@@ -109,6 +108,7 @@ var builtinPrices = []builtinPrice{
 	}, price: longContext(rates(1.25, 0.2, 1.25, 2.5), 200_000, rates(2.5, 0.4, 2.5, 5))},
 	{provider: "xai", models: []string{"grok-build-0.1", "grok-code-fast-1", "grok-code-fast"}, price: longContext(rates(1, 0.2, 1, 2), 200_000, rates(2, 0.4, 2, 4))},
 
+	// docs.z.ai/guides/overview/pricing
 	{provider: "zai", models: []string{"glm-5.3", "glm-5.2", "glm-5.1"}, price: flat(rates(1.4, 0.26, 1.4, 4.4))},
 	{provider: "zai", models: []string{"glm-5.3-flash"}, price: flat(rates(0.15, 0.03, 0.15, 0.5))},
 	{provider: "zai", models: []string{"glm-5.3-flashx"}, price: flat(rates(0.37, 0.075, 0.37, 1.25))},
