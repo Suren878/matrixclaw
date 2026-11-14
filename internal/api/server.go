@@ -186,6 +186,7 @@ func (s *Server) routeTable() []route {
 
 		{"GET /v1/runs/{id}", open, s.handleRun},
 		{"GET /v1/runs/{id}/steps", open, s.handleRunSteps},
+		{"GET /v1/runs/{id}/trace", open, s.handleRunTrace},
 		{"GET /v1/runs/{id}/progress", open, s.handleRunProgress},
 		{"POST /v1/runs/{id}/cancel", sessionOfRun, s.handleRunCancel},
 		{"GET /v1/tasks/{id}", open, s.handleTask},

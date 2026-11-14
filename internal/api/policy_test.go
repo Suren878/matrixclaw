@@ -77,6 +77,7 @@ var routePolicies = map[string]string{
 
 	"GET /v1/runs/{id}":                            "open",
 	"GET /v1/runs/{id}/steps":                      "open",
+	"GET /v1/runs/{id}/trace":                      "open",
 	"GET /v1/runs/{id}/progress":                   "open",
 	"POST /v1/runs/{id}/cancel":                    "session(run)",
 	"GET /v1/tasks/{id}":                           "open",

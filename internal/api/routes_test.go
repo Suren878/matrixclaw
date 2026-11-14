@@ -83,6 +83,7 @@ var clientRoutes = []struct {
 	{"GET", "/v1/runs/r1", "GET /v1/runs/{id}"},
 	{"GET", "/v1/runs/r1/steps", "GET /v1/runs/{id}/steps"},
 	{"GET", "/v1/runs/r1/progress", "GET /v1/runs/{id}/progress"},
+	{"GET", "/v1/runs/r1/trace", "GET /v1/runs/{id}/trace"},
 	{"POST", "/v1/runs/r1/cancel", "POST /v1/runs/{id}/cancel"},
 	{"GET", "/v1/tasks/t1", "GET /v1/tasks/{id}"},
 	{"POST", "/v1/tasks/t1/cancel", "POST /v1/tasks/{id}/cancel"},

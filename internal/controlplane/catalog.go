@@ -11,6 +11,7 @@ const (
 	CommandPlan        CommandID = "plan"
 	CommandContext     CommandID = "context"
 	CommandUsage       CommandID = "usage"
+	CommandTrace       CommandID = "trace"
 	CommandContinue    CommandID = "continue"
 	CommandBudget      CommandID = "budget"
 	CommandGoal        CommandID = "goal"
@@ -51,6 +52,7 @@ var commandCatalog = []CommandSpec{
 	{ID: CommandPlan, Command: "/plan", Title: "Plan first, then edit", Public: true},
 	{ID: CommandContext, Command: "/context", Title: "Context", Menu: true, Public: true},
 	{ID: CommandUsage, Command: "/usage", Title: "Usage and cost", Public: true},
+	{ID: CommandTrace, Command: "/trace", Title: "What the last run did, step by step", Public: true},
 	{ID: CommandContinue, Command: "/continue", Title: "Continue the last run", Public: true},
 	{ID: CommandBudget, Command: "/budget", Title: "Run budget", Public: true},
 	{ID: CommandGoal, Command: "/goal", Title: "Session goal", Public: true},
@@ -90,6 +92,7 @@ const (
 	PickerProviderActions PickerKind = "provider_actions"
 	PickerPermissions     PickerKind = "permissions"
 	PickerContext         PickerKind = "context"
+	PickerTrace           PickerKind = "trace"
 	PickerModules         PickerKind = "modules"
 	PickerModule          PickerKind = "module"
 	PickerExternalAgents  PickerKind = "external_agents"
