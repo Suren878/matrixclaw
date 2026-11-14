@@ -302,3 +302,42 @@ func TestCheckpointsCarryTheRunState(t *testing.T) {
 		t.Fatalf("tool checkpoint state = %+v", tool)
 	}
 }
+
+// spendAfter reports the limit reached once the journal holds steps steps.
+type spendAfter struct {
+	journal *agenttest.Journal
+	steps   int
+}
+
+func (s spendAfter) Check(context.Context) agent.SpendCheck {
+	if len(s.journal.Steps) >= s.steps {
+		return agent.SpendCheck{Reached: "the session spend limit of $1.00", Notice: "Stopped at the session spend limit of $1.00."}
+	}
+	return agent.SpendCheck{Share: 0.9, Left: "$0.10 of the session spend limit"}
+}
+
+func TestASpentLimitTakesTheFinalTurnAndTellsTheUserWhichLimit(t *testing.T) {
+	f := agenttest.NewFixture()
+	f.Tools.Funcs["read"] = counterTool()
+	f.Spend = spendAfter{journal: f.Journal, steps: 1}
+	model := agenttest.NewScriptedModel(calls(call("r1", "read")), text("Spent; the rest remains."))
+
+	outcome := runTask(t, f, f.Task(model))
+
+	requests := model.Requests()
+	if outcome.Status != agent.StatusCompleted || outcome.StopReason != agent.StopBudgetExhausted || len(requests) != 2 || requests[1].ToolChoice != providers.ToolChoiceNone {
+		t.Fatalf("outcome = %+v requests = %d", outcome, len(requests))
+	}
+	if first := lastMessage(requests[0]).Content; !strings.Contains(first, "$0.10 of the session spend limit") {
+		t.Fatalf("first request ends with %q, want the wrap-up note", first)
+	}
+	var notices []string
+	for _, message := range f.Journal.Messages {
+		if message.Origin == transcript.OriginEngine && strings.Contains(message.Content, "spend limit of $1.00") {
+			notices = append(notices, message.Content)
+		}
+	}
+	if len(notices) != 1 || !strings.Contains(lastMessage(requests[1]).Content, "reached its budget (the session spend limit of $1.00)") {
+		t.Fatalf("user notices = %q, last request = %q", notices, lastMessage(requests[1]).Content)
+	}
+}

@@ -57,7 +57,7 @@ func (c *Core) SessionBudget(ctx context.Context, sessionID string) (SessionBudg
 	if err != nil {
 		return SessionBudgetReport{}, err
 	}
-	return c.sessionBudgetReport(session, override), nil
+	return c.sessionBudgetReport(ctx, session, override)
 }
 
 // UpdateSessionBudget replaces the session's overrides; an empty budget restores
@@ -73,18 +73,27 @@ func (c *Core) UpdateSessionBudget(ctx context.Context, sessionID string, budget
 	if err := c.store.SaveSessionBudget(ctx, session.ID, budget, c.now().UTC()); err != nil {
 		return SessionBudgetReport{}, err
 	}
-	return c.sessionBudgetReport(session, budget), nil
+	return c.sessionBudgetReport(ctx, session, budget)
 }
 
-func (c *Core) sessionBudgetReport(session Session, override SessionBudget) SessionBudgetReport {
+func (c *Core) sessionBudgetReport(ctx context.Context, session Session, override SessionBudget) (SessionBudgetReport, error) {
 	budget := override.apply(c.defaultRunBudget(Run{}, session))
+	root, err := c.rootSession(ctx, session)
+	if err != nil {
+		return SessionBudgetReport{}, err
+	}
+	spend, err := c.spendReport(ctx, &root)
+	if err != nil {
+		return SessionBudgetReport{}, err
+	}
 	return SessionBudgetReport{
 		SessionID:     session.ID,
 		Override:      override,
 		Steps:         budget.Steps,
 		ActiveSeconds: int64(budget.ActiveTime / time.Second),
 		Tokens:        budget.Tokens,
-	}
+		Spend:         spend,
+	}, nil
 }
 
 // RunProgress counts the run's budget steps from run_steps (summaries use none),

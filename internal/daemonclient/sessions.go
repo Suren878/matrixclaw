@@ -143,6 +143,16 @@ func (c *Client) SessionUsage(ctx context.Context, sessionID string) (core.Usage
 	return response.Usage, nil
 }
 
+// Usage reports every session's usage over the last days days.
+func (c *Client) Usage(ctx context.Context, days int) (core.UsageReport, error) {
+	var response core.UsageResponse
+	path := "/v1/usage?days=" + strconv.Itoa(days)
+	if err := c.doJSON(ctx, http.MethodGet, path, nil, &response); err != nil {
+		return core.UsageReport{}, err
+	}
+	return response.Usage, nil
+}
+
 func (c *Client) SessionBudget(ctx context.Context, sessionID string) (core.SessionBudgetReport, error) {
 	var response core.SessionBudgetResponse
 	path := "/v1/sessions/" + escapedPath(sessionID) + "/budget"

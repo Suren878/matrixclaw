@@ -49,9 +49,10 @@ type batchCall struct {
 }
 
 type callOutcome struct {
-	result tools.Result
-	ask    *tools.ApprovalRequest
-	err    error
+	result   tools.Result
+	ask      *tools.ApprovalRequest
+	err      error
+	duration time.Duration
 }
 
 // batch is one runCalls: calls are admitted in call order, run concurrently by
@@ -187,8 +188,9 @@ func (b *batch) launch(i int) {
 	b.track(c, 1)
 	grant := c.grant
 	b.sched.Go(i, c.key, func(ctx context.Context) callOutcome {
+		started := time.Now()
 		result, ask, err := b.r.Tools.Execute(ctx, grant)
-		return callOutcome{result: result, ask: ask, err: err}
+		return callOutcome{result: result, ask: ask, err: err, duration: time.Since(started)}
 	})
 }
 
@@ -236,7 +238,7 @@ func (b *batch) record(done toolsched.Done[callOutcome]) (bool, error) {
 		c.state = callAsked
 		return true, nil
 	default:
-		c.state, c.result = callFinished, done.Value.result
+		c.state, c.result, c.req.duration = callFinished, done.Value.result, done.Value.duration
 		if await := c.result.Await; await != nil {
 			b.r.state.Await = &tools.Await{TaskIDs: slices.Clone(await.TaskIDs), Until: await.Until}
 		}
@@ -283,7 +285,7 @@ func (b *batch) drain() {
 // finished with stands; a failure, likely the stop's own, counts as stopped.
 func (c *batchCall) stop(done toolsched.Done[callOutcome]) {
 	if done.Err == nil && done.Value.err == nil && done.Value.ask == nil && done.Value.result.Status != tools.ResultStatusError {
-		c.state, c.result = callFinished, done.Value.result
+		c.state, c.result, c.req.duration = callFinished, done.Value.result, done.Value.duration
 		return
 	}
 	c.state = callStopped

@@ -2,9 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
-	"slices"
-	"strings"
 
 	"github.com/Suren878/matrixclaw/internal/core"
 )
@@ -15,13 +14,15 @@ func (s *SQLiteStore) SaveRunStep(ctx context.Context, step core.RunStep) error 
 		return core.ErrInvalidInput
 	}
 	_, err := s.db.ExecContext(ctx, `
-INSERT INTO run_steps(run_id, step, model, provider, prompt_tokens, cache_read_tokens, cache_write_tokens,
-    output_tokens, reasoning_tokens, stop_reason, latency_ms, tool_calls, created_at)
-VALUES(?, (SELECT COALESCE(MAX(step), 0) + 1 FROM run_steps WHERE run_id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		step.RunID, step.RunID, step.Model, step.Provider,
+INSERT INTO run_steps(run_id, step, model, provider, provider_id, prompt_tokens, cache_read_tokens, cache_write_tokens,
+    output_tokens, reasoning_tokens, cost_usd, cache_savings_usd, stop_reason, latency_ms, tool_calls,
+    message_id, retries, retry_reason, created_at)
+VALUES(?, (SELECT COALESCE(MAX(step), 0) + 1 FROM run_steps WHERE run_id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		step.RunID, step.RunID, step.Model, step.Provider, step.ProviderID,
 		step.PromptTokens, step.CacheReadTokens, step.CacheWriteTokens,
-		step.OutputTokens, step.ReasoningTokens, step.StopReason,
-		step.LatencyMillis, step.ToolCalls, formatTime(step.CreatedAt),
+		step.OutputTokens, step.ReasoningTokens, nullableFloat(step.CostUSD), nullableFloat(step.CacheSavingsUSD),
+		step.StopReason, step.LatencyMillis, step.ToolCalls,
+		step.MessageID, step.Retries, step.RetryReason, formatTime(step.CreatedAt),
 	)
 	if err != nil {
 		return fmt.Errorf("store: save run step: %w", err)
@@ -31,8 +32,9 @@ VALUES(?, (SELECT COALESCE(MAX(step), 0) + 1 FROM run_steps WHERE run_id = ?), ?
 
 func (s *SQLiteStore) ListRunSteps(ctx context.Context, runID string) ([]core.RunStep, error) {
 	return queryAll(ctx, s.db, "run steps", scanRunStep, `
-SELECT run_id, step, model, provider, prompt_tokens, cache_read_tokens, cache_write_tokens,
-       output_tokens, reasoning_tokens, stop_reason, latency_ms, tool_calls, created_at
+SELECT run_id, step, model, provider, provider_id, prompt_tokens, cache_read_tokens, cache_write_tokens,
+       output_tokens, reasoning_tokens, cost_usd, cache_savings_usd, stop_reason, latency_ms, tool_calls,
+       message_id, retries, retry_reason, created_at
 FROM run_steps
 WHERE run_id = ?
 ORDER BY step`, runID)
@@ -40,61 +42,83 @@ ORDER BY step`, runID)
 
 func scanRunStep(row rowScanner) (core.RunStep, error) {
 	var step core.RunStep
+	var cost, savings sql.NullFloat64
 	var createdAt string
-	if err := row.Scan(&step.RunID, &step.Step, &step.Model, &step.Provider,
+	if err := row.Scan(&step.RunID, &step.Step, &step.Model, &step.Provider, &step.ProviderID,
 		&step.PromptTokens, &step.CacheReadTokens, &step.CacheWriteTokens,
-		&step.OutputTokens, &step.ReasoningTokens, &step.StopReason,
-		&step.LatencyMillis, &step.ToolCalls, &createdAt); err != nil {
+		&step.OutputTokens, &step.ReasoningTokens, &cost, &savings, &step.StopReason,
+		&step.LatencyMillis, &step.ToolCalls, &step.MessageID, &step.Retries, &step.RetryReason, &createdAt); err != nil {
 		return core.RunStep{}, err
 	}
+	step.CostUSD, step.CacheSavingsUSD = scannedFloat(cost), scannedFloat(savings)
 	step.CreatedAt = mustParseTime(createdAt)
 	return step, nil
 }
 
-// ListUsageRecords sums run_steps per run, oldest run first; Limit keeps the latest runs.
-func (s *SQLiteStore) ListUsageRecords(ctx context.Context, filter core.UsageFilter) ([]core.UsageRecord, error) {
-	// MAX(s.step) is the only min/max aggregate, so SQLite takes the bare
-	// provider, model and created_at columns from each run's last step.
-	query := `
-SELECT r.session_id, s.run_id, MAX(s.step), s.provider, s.model,
-       SUM(s.prompt_tokens), SUM(s.cache_read_tokens), SUM(s.cache_write_tokens),
-       SUM(s.output_tokens), SUM(s.reasoning_tokens), s.created_at
-FROM run_steps s
-JOIN runs r ON r.id = s.run_id`
-	args := make([]any, 0, 3)
-	clauses := make([]string, 0, 2)
+// usageQuery wraps a SELECT over run_steps s joined to runs r (sel, up to its
+// FROM) in the scope filter picks: a session's tree through parent_session_id
+// and steps since a time. Stored times are UTC with a Z, so a bound without
+// the zone compares right to the nanosecond.
+func usageQuery(sel string, filter core.UsageFilter) (string, []any) {
+	query := sel + " FROM run_steps s JOIN runs r ON r.id = s.run_id"
+	var args []any
 	if filter.SessionID != "" {
-		clauses = append(clauses, "r.session_id = ?")
+		query = `WITH RECURSIVE tree(id) AS (
+    SELECT ? UNION SELECT c.id FROM sessions c JOIN tree t ON c.parent_session_id = t.id
+)
+` + query + " JOIN tree ON tree.id = r.session_id"
 		args = append(args, filter.SessionID)
 	}
-	if filter.RunID != "" {
-		clauses = append(clauses, "s.run_id = ?")
-		args = append(args, filter.RunID)
+	if !filter.Since.IsZero() {
+		query += " WHERE s.created_at >= ?"
+		args = append(args, filter.Since.UTC().Format("2006-01-02T15:04:05.999999999"))
 	}
-	if len(clauses) > 0 {
-		query += "\nWHERE " + strings.Join(clauses, " AND ")
-	}
-	query += "\nGROUP BY s.run_id\nORDER BY r.rowid DESC"
-	if filter.Limit > 0 {
-		query += "\nLIMIT ?"
-		args = append(args, filter.Limit)
-	}
-	records, err := queryAll(ctx, s.db, "usage records", scanUsageRecord, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	slices.Reverse(records)
-	return records, nil
+	return query, args
 }
 
-func scanUsageRecord(row rowScanner) (core.UsageRecord, error) {
-	var record core.UsageRecord
-	var updatedAt string
-	if err := row.Scan(&record.SessionID, &record.RunID, &record.Steps, &record.Provider, &record.Model,
-		&record.PromptTokens, &record.CacheReadTokens, &record.CacheWriteTokens,
-		&record.OutputTokens, &record.ReasoningTokens, &updatedAt); err != nil {
-		return core.UsageRecord{}, err
+// ListUsageSteps lists the steps filter picks, oldest first.
+func (s *SQLiteStore) ListUsageSteps(ctx context.Context, filter core.UsageFilter) ([]core.UsageStep, error) {
+	query, args := usageQuery(`
+SELECT r.session_id, s.run_id, s.provider_id, s.provider, s.model,
+       s.prompt_tokens, s.cache_read_tokens, s.cache_write_tokens, s.output_tokens, s.reasoning_tokens,
+       s.cost_usd, s.cache_savings_usd, s.created_at`, filter)
+	return queryAll(ctx, s.db, "usage steps", scanUsageStep, query+"\nORDER BY s.created_at, s.run_id, s.step", args...)
+}
+
+func scanUsageStep(row rowScanner) (core.UsageStep, error) {
+	var step core.UsageStep
+	var cost, savings sql.NullFloat64
+	var createdAt string
+	if err := row.Scan(&step.SessionID, &step.RunID, &step.ProviderID, &step.Provider, &step.Model,
+		&step.PromptTokens, &step.CacheReadTokens, &step.CacheWriteTokens, &step.OutputTokens, &step.ReasoningTokens,
+		&cost, &savings, &createdAt); err != nil {
+		return core.UsageStep{}, err
 	}
-	record.UpdatedAt = mustParseTime(updatedAt)
-	return record, nil
+	step.CostUSD, step.CacheSavingsUSD = scannedFloat(cost), scannedFloat(savings)
+	step.CreatedAt = mustParseTime(createdAt)
+	return step, nil
+}
+
+// SpentUSD sums the priced cost of the steps filter picks.
+func (s *SQLiteStore) SpentUSD(ctx context.Context, filter core.UsageFilter) (float64, error) {
+	query, args := usageQuery("SELECT COALESCE(SUM(s.cost_usd), 0)", filter)
+	var spent float64
+	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&spent); err != nil {
+		return 0, fmt.Errorf("store: sum spend: %w", err)
+	}
+	return spent, nil
+}
+
+func nullableFloat(value *float64) any {
+	if value == nil {
+		return nil
+	}
+	return *value
+}
+
+func scannedFloat(value sql.NullFloat64) *float64 {
+	if !value.Valid {
+		return nil
+	}
+	return &value.Float64
 }

@@ -17,7 +17,7 @@ import (
 // and the model can use tools; the reply is kept and the next reply without
 // tools completes the run. It reports whether it took over the step.
 func (r *run) checkCompletion(ctx context.Context, gen generation, response providers.Response) (stepResult, bool) {
-	if r.exhausted() != "" || !ToolUseAllowed(r.task.Model) {
+	if r.exhausted(r.checkSpend(ctx)) != "" || !ToolUseAllowed(r.task.Model) {
 		return stepResult{}, false
 	}
 	note := r.openTodoNote(ctx)

@@ -26,7 +26,7 @@ func (c *Core) ClearContext(ctx context.Context, sessionID string) (transcript.M
 	} else if active {
 		return transcript.Message{}, fmt.Errorf("%w: finish or cancel the current run before clearing context", ErrRunActive)
 	}
-	boundary, err := c.sessionEngine().ClearContext(ctx, sessionID)
+	boundary, err := c.sessionEngine(stepPricing{}).ClearContext(ctx, sessionID)
 	if err != nil {
 		return transcript.Message{}, err
 	}

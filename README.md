@@ -224,9 +224,10 @@ visible in the other. These are client commands, not model tools.
 /undo, /rewind        revert the last run's file changes, or go back to a checkpoint
 /hooks                list hooks and trust a project's hook file
 /context              inspect, compact or clear the session context
-/usage                runs, steps and token usage
+/usage [days]         cost, cache savings and tokens by model and day; spend limits
+/trace [runs]         what the latest run did, step by step: calls, times, retries, cost
 /continue             continue the latest run with a fresh budget
-/budget               show or override the session's run budget
+/budget               show or override the session's run budget and spend limit
 /todo [clear]         show or clear the todo list
 /memory               durable assistant memory and suggestions awaiting approval
 /search <query>       search stored message history
@@ -348,6 +349,7 @@ tool contract and API roles.
 | [docs/SUBAGENTS.md](docs/SUBAGENTS.md) | agent types, agent files, output schema, worktree children |
 | [docs/SANDBOX.md](docs/SANDBOX.md) | shell sandbox for `full_auto` |
 | [docs/GOALS.md](docs/GOALS.md) | `/goal`, check command, budgets |
+| [docs/USAGE.md](docs/USAGE.md) | prices, cost, spend limits, `/usage`, `/trace` |
 | [docs/HOOKS.md](docs/HOOKS.md) | Claude Code-compatible hooks, diagnostics after edits |
 | [docs/LSP.md](docs/LSP.md) | language servers and the `lsp` tool |
 | [docs/CHECKPOINTS.md](docs/CHECKPOINTS.md) | file checkpoints, `/undo`, `/rewind` |

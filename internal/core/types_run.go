@@ -76,19 +76,28 @@ type Run struct {
 }
 
 // RunStep is one model generation of a run; SaveRunStep assigns Step.
+// Provider is the adapter type, ProviderID the configured provider. CostUSD
+// and CacheSavingsUSD were priced when it was recorded; nil is unknown.
+// MessageID is the reply it streamed; Retries the attempts failed before it.
 type RunStep struct {
 	RunID            string    `json:"run_id"`
 	Step             int       `json:"step"`
 	Model            string    `json:"model,omitempty"`
 	Provider         string    `json:"provider,omitempty"`
+	ProviderID       string    `json:"provider_id,omitempty"`
 	PromptTokens     int64     `json:"prompt_tokens,omitempty"`
 	CacheReadTokens  int64     `json:"cache_read_tokens,omitempty"`
 	CacheWriteTokens int64     `json:"cache_write_tokens,omitempty"`
 	OutputTokens     int64     `json:"output_tokens,omitempty"`
 	ReasoningTokens  int64     `json:"reasoning_tokens,omitempty"`
+	CostUSD          *float64  `json:"cost_usd,omitempty"`
+	CacheSavingsUSD  *float64  `json:"cache_savings_usd,omitempty"`
 	StopReason       string    `json:"stop_reason,omitempty"`
 	LatencyMillis    int64     `json:"latency_ms,omitempty"`
 	ToolCalls        int       `json:"tool_calls,omitempty"`
+	MessageID        string    `json:"message_id,omitempty"`
+	Retries          int       `json:"retries,omitempty"`
+	RetryReason      string    `json:"retry_reason,omitempty"`
 	CreatedAt        time.Time `json:"created_at"`
 }
 

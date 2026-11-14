@@ -15,13 +15,27 @@
       "base_url": "https://api.openai.com/v1",
       "model": "gpt-5.4-mini",
       "reasoning_effort": "medium"
+    },
+    {
+      "id": "local",
+      "name": "Local model",
+      "type": "openai-compatible",
+      "base_url": "http://127.0.0.1:8000/v1",
+      "model": "qwen3-coder",
+      "prices": {
+        "*": {"input": 0, "output": 0}
+      }
     }
   ],
   "daemon": {
     "http_addr": "127.0.0.1:8080",
     "db_path": "~/.local/state/matrixclaw/matrixclaw.db",
     "timezone": "UTC",
-    "autostart_on_boot": false
+    "autostart_on_boot": false,
+    "spend": {
+      "session": 5,
+      "day": 20
+    }
   },
   "clients": {
     "telegram": {

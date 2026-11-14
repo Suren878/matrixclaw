@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Suren878/matrixclaw/internal/providers"
 	"github.com/Suren878/matrixclaw/internal/tools"
@@ -21,6 +22,8 @@ type callRequest struct {
 	args       json.RawMessage
 	workingDir string
 	invalid    string
+	// duration is how long the tool ran; 0 for a call that did not run.
+	duration time.Duration
 }
 
 // executeBatch runs the response's tool calls as one batch.
@@ -243,6 +246,7 @@ func (r *run) appendResult(ctx context.Context, req callRequest, result tools.Re
 	if err != nil {
 		return transcript.Message{}, err
 	}
+	message.Parts[0].ToolResult.DurationMillis = req.duration.Milliseconds()
 	return message, r.history.append(ctx, message)
 }
 

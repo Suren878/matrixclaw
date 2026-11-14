@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -105,6 +106,14 @@ func (p ProviderConfig) validate() error {
 	}
 	if p.MaxOutputTokens < 0 {
 		return errors.New("max output tokens must be a positive integer")
+	}
+	for model, price := range p.Prices {
+		if strings.TrimSpace(model) == "" {
+			return fmt.Errorf("%s prices need a model id or \"*\"", effective.Name)
+		}
+		if err := price.validate(); err != nil {
+			return fmt.Errorf("%s price of %s: %w", effective.Name, model, err)
+		}
 	}
 	return nil
 }
@@ -301,6 +310,27 @@ func providerItem(p ProviderConfig, configured bool, active bool) ProviderSetupI
 func activeLabel(active bool) []string {
 	if active {
 		return []string{"Active"}
+	}
+	return nil
+}
+
+// Rates are the price as provider rates.
+func (p PriceConfig) Rates() providers.Rates {
+	rates := providers.Rates{Input: p.Input, CachedInput: p.Input, CacheWrite: p.Input, Output: p.Output}
+	if p.CachedInput != nil {
+		rates.CachedInput = *p.CachedInput
+	}
+	if p.CacheWrite != nil {
+		rates.CacheWrite = *p.CacheWrite
+	}
+	return rates
+}
+
+func (p PriceConfig) validate() error {
+	for _, value := range []*float64{&p.Input, p.CachedInput, p.CacheWrite, &p.Output} {
+		if value != nil && (*value < 0 || math.IsNaN(*value) || math.IsInf(*value, 0)) {
+			return errors.New("prices must not be negative")
+		}
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -9,7 +10,7 @@ import (
 	"github.com/Suren878/matrixclaw/internal/core"
 )
 
-const budgetUsage = "Usage: /budget [steps N | time 2h | tokens N | tokens off | reset]"
+const budgetUsage = "Usage: /budget [steps N | time 2h | tokens N | tokens off | spend 5.00 | spend off | reset]"
 
 // The change to make is the value of /budget.
 var _ = valueVerb(CommandBudget, "", 0)
@@ -30,6 +31,10 @@ func (d *Dispatcher) handleBudget(ctx context.Context, r Route) (Result, error) 
 		override, ok := budgetOverride(report.Override, fields)
 		if !ok {
 			return textResult(budgetUsage), nil
+		}
+		if fields[0] == "reset" && !d.owner() {
+			// Only the owner changes the spend limit; a reset keeps it.
+			override.SpendUSD = report.Override.SpendUSD
 		}
 		if report, err = d.daemon.UpdateSessionBudget(ctx, sessionID, override); err != nil {
 			return Result{}, err
@@ -70,6 +75,16 @@ func budgetOverride(current core.SessionBudget, fields []string) (core.SessionBu
 			tokens = parsed
 		}
 		current.Tokens = &tokens
+	case "spend":
+		var spend float64
+		if fields[1] != "off" {
+			parsed, err := strconv.ParseFloat(strings.TrimPrefix(fields[1], "$"), 64)
+			if err != nil || !(parsed > 0) || math.IsInf(parsed, 0) {
+				return current, false
+			}
+			spend = parsed
+		}
+		current.SpendUSD = &spend
 	default:
 		return current, false
 	}
@@ -81,6 +96,8 @@ func budgetInfoData(report core.SessionBudgetReport) InfoData {
 		{Label: "Steps", Value: budgetValue(strconv.Itoa(report.Steps), report.Override.Steps != nil)},
 		{Label: "Active time", Value: budgetValue(budgetDuration(time.Duration(report.ActiveSeconds)*time.Second), report.Override.ActiveSeconds != nil)},
 		{Label: "Tokens", Value: budgetValue(budgetTokens(report.Tokens), report.Override.Tokens != nil)},
+		{Label: "Session spend", Value: budgetValue(spendAgainst(report.Spend.SessionSpentUSD, report.Spend.SessionLimitUSD), report.Override.SpendUSD != nil)},
+		{Label: "Today, all sessions", Value: spendAgainst(report.Spend.DaySpentUSD, report.Spend.DayLimitUSD) + " (daemon.spend.day)"},
 	}
 	lines := make([]string, 0, len(rows)+2)
 	for _, row := range rows {

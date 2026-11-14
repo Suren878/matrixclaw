@@ -207,7 +207,7 @@ func (m *Model) Apply(event daemonclient.LiveEvent) error {
 		if m.context != nil {
 			next = *m.context
 		}
-		next.TokenEstimate, next.WindowTokens = usage.TokenEstimate, usage.WindowTokens
+		next.TokenEstimate, next.WindowTokens, next.CostUSD = usage.TokenEstimate, usage.WindowTokens, usage.CostUSD
 		m.context = &next
 	case core.EventTaskUpdated:
 		task, err := event.DecodeTask()

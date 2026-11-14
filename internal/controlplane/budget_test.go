@@ -67,3 +67,31 @@ func TestBudgetCommandRejectsBadInput(t *testing.T) {
 		}
 	}
 }
+
+func TestBudgetSpendSetsTheSessionsLimitAndAMembersResetKeepsIt(t *testing.T) {
+	limit := 5.0
+	for _, tc := range []struct {
+		role    core.Role
+		command string
+		want    *float64
+	}{
+		{core.RoleOwner, "/budget spend $2.50", ptr(2.5)},
+		{core.RoleOwner, "/budget spend off", ptr(0.0)},
+		{core.RoleOwner, "/budget reset", nil},
+		{core.RoleMember, "/budget reset", &limit},
+	} {
+		daemon, saved := budgetDaemon(t, core.SessionBudgetReport{SessionID: "s1", Override: core.SessionBudget{SpendUSD: &limit}})
+
+		daemon.runAs(tc.role, tc.command)
+
+		if len(*saved) != 1 || !(*saved)[0].SameSpend(core.SessionBudget{SpendUSD: tc.want}) {
+			t.Errorf("%s %s: saved = %+v", tc.role, tc.command, *saved)
+		}
+	}
+	daemon, saved := budgetDaemon(t, core.SessionBudgetReport{SessionID: "s1"})
+	if result := daemon.run("/budget spend -1"); len(*saved) != 0 || !strings.Contains(result.Text(), "spend 5.00") {
+		t.Fatalf("negative spend: result = %+v saved = %+v", result, *saved)
+	}
+}
+
+func ptr[T any](value T) *T { return &value }

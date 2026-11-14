@@ -86,7 +86,9 @@ type SessionInputStore interface {
 type UsageStore interface {
 	SaveRunStep(ctx context.Context, step RunStep) error
 	ListRunSteps(ctx context.Context, runID string) ([]RunStep, error)
-	ListUsageRecords(ctx context.Context, filter UsageFilter) ([]UsageRecord, error)
+	ListUsageSteps(ctx context.Context, filter UsageFilter) ([]UsageStep, error)
+	// SpentUSD sums the priced cost of the steps filter picks.
+	SpentUSD(ctx context.Context, filter UsageFilter) (float64, error)
 }
 
 type SessionBudgetStore interface {
@@ -177,6 +179,8 @@ type SessionLLMRegistry interface {
 	// ContextWindow is the model's window: the manual setting for the provider's
 	// configured model, else the model catalog.
 	ContextWindow(providerID string, modelID string) int
+	// Price is what the model costs at at; false when its price is unknown.
+	Price(providerID string, modelID string, at time.Time) (providers.ModelPrice, bool)
 }
 
 // TaskStore keeps the shell and subagent tasks of sessions. FinishTask ends a

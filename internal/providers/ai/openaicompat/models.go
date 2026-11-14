@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/Suren878/matrixclaw/internal/providers"
@@ -81,6 +83,7 @@ func ListModels(ctx context.Context, cfg providers.RuntimeConfig) ([]string, err
 			TopProvider struct {
 				MaxCompletionTokens int `json:"max_completion_tokens"`
 			} `json:"top_provider"`
+			Pricing *listedPricing `json:"pricing"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &payload); err != nil {
@@ -116,6 +119,7 @@ func ListModels(ctx context.Context, cfg providers.RuntimeConfig) ([]string, err
 					item.Architecture.InputModalities,
 					item.Modalities,
 				)),
+				Price: item.Pricing.price(),
 			}
 			if len(item.SupportedParameters) > 0 {
 				toolCalling := modelParametersSupportTools(item.SupportedParameters)
@@ -186,4 +190,78 @@ func modelContextWindowTokens(values ...int) int {
 		}
 	}
 	return 0
+}
+
+// listedPricing is a listing's price in USD per token, as OpenRouter reports
+// it: decimal strings, with overrides from a prompt size or for UTC hours
+// (HHMM). A negative or missing prompt or completion price is unknown.
+type listedPricing struct {
+	listedRates
+	Overrides []struct {
+		listedRates
+		MinPromptTokens int64 `json:"min_prompt_tokens"`
+		UTCStart        *int  `json:"utc_start"`
+		UTCEnd          *int  `json:"utc_end"`
+	} `json:"overrides"`
+}
+
+type listedRates struct {
+	Prompt          string `json:"prompt"`
+	Completion      string `json:"completion"`
+	InputCacheRead  string `json:"input_cache_read"`
+	InputCacheWrite string `json:"input_cache_write"`
+}
+
+func (p *listedPricing) price() *providers.ModelPrice {
+	if p == nil {
+		return nil
+	}
+	base, ok := p.rates()
+	if !ok {
+		return nil
+	}
+	price := providers.ModelPrice{Rates: base}
+	for _, listed := range p.Overrides {
+		rates, ok := listed.rates()
+		if !ok {
+			return nil
+		}
+		override := providers.PriceOverride{Rates: rates, MinPromptTokens: listed.MinPromptTokens}
+		if listed.UTCStart != nil && listed.UTCEnd != nil {
+			override.UTCStart, override.UTCEnd = hhmmMinutes(*listed.UTCStart), hhmmMinutes(*listed.UTCEnd)
+		}
+		price.Overrides = append(price.Overrides, override)
+	}
+	return &price
+}
+
+// rates converts per-token prices to per-million rates; a cache price the
+// listing leaves out is the input price.
+func (r listedRates) rates() (providers.Rates, bool) {
+	input, inputOK := perMillion(r.Prompt)
+	output, outputOK := perMillion(r.Completion)
+	if !inputOK || !outputOK {
+		return providers.Rates{}, false
+	}
+	cachedInput, ok := perMillion(r.InputCacheRead)
+	if !ok {
+		cachedInput = input
+	}
+	cacheWrite, ok := perMillion(r.InputCacheWrite)
+	if !ok {
+		cacheWrite = input
+	}
+	return providers.Rates{Input: input, CachedInput: cachedInput, CacheWrite: cacheWrite, Output: output}, true
+}
+
+func perMillion(perToken string) (float64, bool) {
+	value, err := strconv.ParseFloat(strings.TrimSpace(perToken), 64)
+	if err != nil || value < 0 || math.IsInf(value, 0) || math.IsNaN(value) {
+		return 0, false
+	}
+	return math.Round(value*1e15) / 1e9, true
+}
+
+func hhmmMinutes(hhmm int) int {
+	return hhmm/100*60 + hhmm%100
 }

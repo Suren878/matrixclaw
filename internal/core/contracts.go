@@ -158,6 +158,10 @@ type UsageResponse struct {
 	Usage UsageReport `json:"usage"`
 }
 
+type RunTraceResponse struct {
+	Trace RunTrace `json:"trace"`
+}
+
 type SessionBudgetResponse struct {
 	Budget SessionBudgetReport `json:"budget"`
 }

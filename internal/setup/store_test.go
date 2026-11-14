@@ -373,3 +373,30 @@ func TestSetupSandboxIsValidatedOnLoad(t *testing.T) {
 		}
 	}
 }
+
+func TestPricesAndSpendLimitsLoadAndNegativeOnesAreRefused(t *testing.T) {
+	for _, tc := range []struct{ provider, spend, want string }{
+		{`"prices": {"*": {"input": 0, "output": 0}, "big": {"input": 1, "cached_input": 0.1, "output": 2}}`, `{"session": 5, "day": 20}`, ``},
+		{`"prices": {"big": {"input": -1, "output": 2}}`, `{}`, `price of big: prices must not be negative`},
+		{`"prices": {"big": {"input": 1, "output": 2}}`, `{"day": -1}`, `spend limits must not be negative`},
+	} {
+		path := filepath.Join(t.TempDir(), "setup.json")
+		file := `{"version": 4, "active_provider_id": "local", "providers": [{"id": "local", "name": "Local", "type": "openai-compatible", "base_url": "http://127.0.0.1:8000/v1", "model": "big", ` + tc.provider + `}],
+			"daemon": {"http_addr": "127.0.0.1:7777", "db_path": "/tmp/m.db", "spend": ` + tc.spend + `}, "clients": {"telegram": {"enabled": false}}}`
+		if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := NewFileStore(path).Load()
+		if err == nil {
+			err = cfg.Validate()
+		}
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("load %s: %v", tc.provider, err)
+		case tc.want == "" && (cfg.Daemon.Spend.Day != 20 || cfg.Providers[0].Prices["big"].Rates().CachedInput != 0.1 || cfg.Providers[0].Prices["big"].Rates().CacheWrite != 1):
+			t.Errorf("loaded %+v %+v", cfg.Daemon.Spend, cfg.Providers[0].Prices)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)):
+			t.Errorf("error = %v, want %s", err, tc.want)
+		}
+	}
+}

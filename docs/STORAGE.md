@@ -59,7 +59,11 @@ and `used_at` and the search table `memory_fts`, filled from the existing
 entries; `009` adds `runs.role` and `session_inputs.role`, marking runs
 that answered a reply-once address as guest runs and every other earlier
 run as the owner's, and `session_files`, the file versions each session
-saw); the database records in
+saw); `010` gives `run_steps` the
+configured provider, the reply message, retries and the step's cost and
+cache savings in USD (NULL when the price was unknown), indexes steps by
+time, and adds `session_budgets.spend_usd`, see [USAGE.md](USAGE.md)); the
+database records in
 `PRAGMA user_version` how many migrations it has applied. Each migration is applied once and in order, to a new
 database too. A database newer than the binary is refused.
 Upgrades are one-way. Back up before upgrading (the daemon may keep running):

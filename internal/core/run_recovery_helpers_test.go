@@ -62,6 +62,15 @@ func (r *recoveryRuntime) requestCount() int {
 
 type recoveryLLMs struct {
 	runtime providers.Runtime
+	// price, when set, is what every model costs.
+	price *providers.ModelPrice
+}
+
+func (r recoveryLLMs) Price(string, string, time.Time) (providers.ModelPrice, bool) {
+	if r.price == nil {
+		return providers.ModelPrice{}, false
+	}
+	return *r.price, true
 }
 
 func (r recoveryLLMs) ActiveSelection() (string, string) { return "recovery-test", "test-model" }

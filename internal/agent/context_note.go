@@ -29,12 +29,17 @@ func (r *run) syncContext(ctx context.Context) error {
 func (r *run) lastContextNote() (string, bool) {
 	_, messages := r.history.window()
 	for i := len(messages) - 1; i >= 0; i-- {
-		message := messages[i]
-		if message.Origin == transcript.OriginEngineModel && strings.HasPrefix(message.Content, contextNotePrefix) {
-			return message.Content, true
+		if IsContextNote(messages[i]) {
+			return messages[i].Content, true
 		}
 	}
 	return "", false
+}
+
+// IsContextNote reports whether message is a context note, the changing
+// state the engine sends the model rather than a note on the run.
+func IsContextNote(message transcript.Message) bool {
+	return message.Origin == transcript.OriginEngineModel && strings.HasPrefix(message.Content, contextNotePrefix)
 }
 
 func contextNoteText(text string) string {

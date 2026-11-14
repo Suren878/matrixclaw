@@ -30,13 +30,14 @@ type ModelMetadata struct {
 // ModelMetadataRegistration is what a live listing reports for one model; nil
 // and zero fields are unknown.
 type ModelMetadataRegistration struct {
-	ContextWindow       int      `json:"context_window,omitempty"`
-	MaxOutputTokens     int      `json:"max_output_tokens,omitempty"`
-	ToolCalling         *bool    `json:"tool_calling,omitempty"`
-	ImageInput          *bool    `json:"image_input,omitempty"`
-	ReasoningEffort     *bool    `json:"reasoning_effort,omitempty"`
-	ReasoningEfforts    []string `json:"reasoning_efforts,omitempty"`
-	SupportedParameters []string `json:"supported_parameters,omitempty"`
+	ContextWindow       int         `json:"context_window,omitempty"`
+	MaxOutputTokens     int         `json:"max_output_tokens,omitempty"`
+	ToolCalling         *bool       `json:"tool_calling,omitempty"`
+	ImageInput          *bool       `json:"image_input,omitempty"`
+	ReasoningEffort     *bool       `json:"reasoning_effort,omitempty"`
+	ReasoningEfforts    []string    `json:"reasoning_efforts,omitempty"`
+	SupportedParameters []string    `json:"supported_parameters,omitempty"`
+	Price               *ModelPrice `json:"price,omitempty"`
 }
 
 // learnedMetadata is what live listings reported, by provider ID and then by
@@ -156,6 +157,10 @@ func mergeModelMetadata(existing ModelMetadataRegistration, next ModelMetadataRe
 	if len(next.SupportedParameters) > 0 {
 		existing.SupportedParameters = cleanModelParameters(next.SupportedParameters)
 	}
+	if next.Price != nil {
+		price := *next.Price
+		existing.Price = &price
+	}
 	return existing
 }
 
@@ -166,7 +171,8 @@ func modelMetadataKnown(metadata ModelMetadataRegistration) bool {
 		metadata.ImageInput != nil ||
 		metadata.ReasoningEffort != nil ||
 		len(metadata.ReasoningEfforts) > 0 ||
-		len(metadata.SupportedParameters) > 0
+		len(metadata.SupportedParameters) > 0 ||
+		metadata.Price != nil
 }
 
 func applyLearnedCapabilities(capabilities ModelCapabilities, metadata ModelMetadataRegistration) ModelCapabilities {

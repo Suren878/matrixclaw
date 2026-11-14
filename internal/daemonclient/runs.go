@@ -58,6 +58,15 @@ func (c *Client) RunProgress(ctx context.Context, runID string) (core.RunProgres
 	return response.Progress, nil
 }
 
+func (c *Client) RunTrace(ctx context.Context, runID string) (core.RunTrace, error) {
+	var response core.RunTraceResponse
+	path := "/v1/runs/" + escapedPath(runID) + "/trace"
+	if err := c.doJSON(ctx, http.MethodGet, path, nil, &response); err != nil {
+		return core.RunTrace{}, err
+	}
+	return response.Trace, nil
+}
+
 func (c *Client) CancelRun(ctx context.Context, runID string) (core.Run, error) {
 	var response core.RunResponse
 	path := "/v1/runs/" + escapedPath(runID) + "/cancel"

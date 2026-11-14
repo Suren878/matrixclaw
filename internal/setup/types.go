@@ -45,15 +45,28 @@ type ProviderConfig struct {
 	MaxOutputTokens int64                 `json:"max_output_tokens,omitempty"`
 	ReasoningEffort string                `json:"reasoning_effort,omitempty"`
 	ToolUseMode     providers.ToolUseMode `json:"tool_use_mode,omitempty"`
+	// Prices set what the provider's models cost, by model id or "*" for
+	// every model; they win over listed and built-in prices.
+	Prices map[string]PriceConfig `json:"prices,omitempty"`
+}
+
+// PriceConfig is a model's price in USD per million tokens; cached input and
+// cache writes left out cost the input price.
+type PriceConfig struct {
+	Input       float64  `json:"input"`
+	CachedInput *float64 `json:"cached_input,omitempty"`
+	CacheWrite  *float64 `json:"cache_write,omitempty"`
+	Output      float64  `json:"output"`
 }
 
 type DaemonConfig struct {
-	HTTPAddr        string           `json:"http_addr"`
-	DBPath          string           `json:"db_path"`
-	Timezone        string           `json:"timezone,omitempty"`
-	APIToken        string           `json:"api_token,omitempty"`
-	AutostartOnBoot bool             `json:"autostart_on_boot"`
-	Budgets         RunBudgetsConfig `json:"budgets,omitzero"`
+	HTTPAddr        string            `json:"http_addr"`
+	DBPath          string            `json:"db_path"`
+	Timezone        string            `json:"timezone,omitempty"`
+	APIToken        string            `json:"api_token,omitempty"`
+	AutostartOnBoot bool              `json:"autostart_on_boot"`
+	Budgets         RunBudgetsConfig  `json:"budgets,omitzero"`
+	Spend           SpendLimitsConfig `json:"spend,omitzero"`
 	// CompactModel writes context summaries instead of each run's own model;
 	// empty keeps the run's model.
 	CompactModel ModelRef `json:"compact_model,omitzero"`
@@ -99,6 +112,14 @@ type RunBudgetConfig struct {
 	Steps      int    `json:"steps,omitempty"`
 	ActiveTime string `json:"active_time,omitempty"`
 	Tokens     int64  `json:"tokens,omitempty"`
+}
+
+// SpendLimitsConfig caps what models may cost in USD: Session for each
+// top-level session with its subagents, Day for the whole daemon per day in
+// daemon.timezone. 0 is unlimited.
+type SpendLimitsConfig struct {
+	Session float64 `json:"session,omitempty"`
+	Day     float64 `json:"day,omitempty"`
 }
 
 // ModelRef names a configured provider and one of its models.

@@ -153,11 +153,13 @@ func (c *Core) reviewSession(ctx context.Context, sessionID string, settings Ses
 		return nil
 	}
 	model, windowTokens := c.compactRuntime(ctx)
+	pricing := c.sessionPricing(session, model != nil)
+	providerID := pricing.compact
 	if model == nil {
 		if model, _, err = c.resolveSessionRuntime(ctx, c.decorateSessionLLM(session)); err != nil {
 			return err
 		}
-		windowTokens = c.sessionContextWindowTokens(session)
+		windowTokens, providerID = c.sessionContextWindowTokens(session), pricing.provider
 	}
 	skills, err := c.reviews.learning.ReviewedSkills(ctx, session.ID)
 	if err != nil {
@@ -179,7 +181,7 @@ func (c *Core) reviewSession(ctx context.Context, sessionID string, settings Ses
 	if !c.reviews.ask(session.ID, c.now(), settings.Interval) {
 		return nil
 	}
-	response, err := c.generateReview(ctx, runs[0].ID, model, request)
+	response, err := c.generateReview(ctx, runs[0].ID, providerID, model, request)
 	if err != nil {
 		return err
 	}
@@ -253,9 +255,9 @@ scan:
 	return session, runs, since, nil
 }
 
-// generateReview asks model on a model slot and records the generation on
-// runID, as /compact records its summary.
-func (c *Core) generateReview(ctx context.Context, runID string, model agent.Model, request providers.Request) (providers.Response, error) {
+// generateReview asks model, of providerID, on a model slot and records the
+// generation on runID, as /compact records its summary.
+func (c *Core) generateReview(ctx context.Context, runID string, providerID string, model agent.Model, request providers.Request) (providers.Response, error) {
 	release, err := c.modelSlots.Acquire(ctx)
 	if err != nil {
 		return providers.Response{}, err
@@ -266,7 +268,7 @@ func (c *Core) generateReview(ctx context.Context, runID string, model agent.Mod
 	if err != nil {
 		return providers.Response{}, err
 	}
-	c.recordRunStep(ctx, agent.Step{RunID: runID, Model: response.Model, Provider: response.Provider, Usage: response.Usage, StopReason: ReviewStopReason, Latency: time.Since(started)})
+	c.recordRunStep(ctx, providerID, agent.Step{RunID: runID, Model: response.Model, Provider: response.Provider, Usage: response.Usage, StopReason: ReviewStopReason, Latency: time.Since(started)})
 	return response, nil
 }
 

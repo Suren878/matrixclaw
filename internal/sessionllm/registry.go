@@ -51,6 +51,8 @@ type ProviderSpec struct {
 	MaxOutputTokens int64
 	ReasoningEffort string
 	ToolUseMode     providers.ToolUseMode
+	// Prices are the user's prices by model id, "*" for every model.
+	Prices map[string]providers.Rates
 }
 
 func New(activeProviderID string, providerSpecs []ProviderSpec) *Registry {
@@ -174,6 +176,25 @@ func (r *Registry) ContextWindow(providerID string, modelID string) int {
 		return cfg.ContextWindow
 	}
 	return providers.ResolveContextWindowTokens(cfg.ID, cfg.Type, model)
+}
+
+// Price is what a provider's model costs at at: the user's price for the
+// model or for every model of the provider, else the listed or built-in one.
+func (r *Registry) Price(providerID string, modelID string, at time.Time) (providers.ModelPrice, bool) {
+	cfg, ok := r.resolveProvider(providerID)
+	if !ok {
+		return providers.ModelPrice{}, false
+	}
+	model := providers.NormalizeModelID(cfg.ID, cfg.Type, modelID)
+	for id, rates := range cfg.Prices {
+		if strings.EqualFold(strings.TrimSpace(id), model) {
+			return providers.ModelPrice{Rates: rates}, true
+		}
+	}
+	if rates, ok := cfg.Prices["*"]; ok {
+		return providers.ModelPrice{Rates: rates}, true
+	}
+	return providers.ResolveModelPrice(cfg.ID, cfg.Type, model, at)
 }
 
 func (r *Registry) Resolve(ctx context.Context, providerID string, modelID string) (providers.Runtime, core.SessionProviderOption, string, error) {

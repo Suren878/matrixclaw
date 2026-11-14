@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Suren878/matrixclaw/internal/core"
+	"github.com/Suren878/matrixclaw/internal/providers"
 	"github.com/Suren878/matrixclaw/internal/sessionllm"
 	"github.com/Suren878/matrixclaw/internal/setup"
 	"github.com/Suren878/matrixclaw/internal/textutil"
@@ -88,6 +89,7 @@ func loadBootstrap() (bootstrapConfig, error) {
 			BackgroundTasks:   setupCfg.Daemon.BackgroundTasks,
 			BackgroundAgents:  setupCfg.Daemon.BackgroundAgents,
 			ToolSearchPercent: setupCfg.Modules.MCP.ToolSearchPercent,
+			Spend:             core.SpendLimits{Session: setupCfg.Daemon.Spend.Session, Day: setupCfg.Daemon.Spend.Day},
 		}
 
 		if err := setup.ImportDaemonEnvironmentFile(service.Path(), setupCfg); err != nil {
@@ -154,9 +156,21 @@ func sessionProviderSpecsFromSetup(cfg setup.Config) []sessionllm.ProviderSpec {
 			MaxOutputTokens: runtimeProvider.MaxOutputTokens,
 			ReasoningEffort: runtimeProvider.ReasoningEffort,
 			ToolUseMode:     runtimeProvider.ToolUseMode,
+			Prices:          providerPrices(runtimeProvider.Prices),
 		})
 	}
 	return specs
+}
+
+func providerPrices(prices map[string]setup.PriceConfig) map[string]providers.Rates {
+	if len(prices) == 0 {
+		return nil
+	}
+	rates := make(map[string]providers.Rates, len(prices))
+	for model, price := range prices {
+		rates[model] = price.Rates()
+	}
+	return rates
 }
 
 func allowRemoteHTTP() bool {

@@ -16,14 +16,16 @@ type ModelRef struct {
 }
 
 // fallbackModels resolves the configured fallbacks of a run of session, in
-// order; the session's own model and one that cannot be resolved are left out.
-func (c *Core) fallbackModels(ctx context.Context, session Session) []agent.Fallback {
+// order, with the provider of each; the session's own model and one that
+// cannot be resolved are left out.
+func (c *Core) fallbackModels(ctx context.Context, session Session) ([]agent.Fallback, []string) {
 	llms := c.sessionLLMs()
 	if llms == nil {
-		return nil
+		return nil, nil
 	}
 	primary, primaryModel, _ := llms.Normalize(session.ProviderID, session.ModelID)
 	var fallbacks []agent.Fallback
+	var providerIDs []string
 	for _, ref := range c.Tuning().Fallbacks {
 		runtime, option, modelID, err := llms.Resolve(ctx, ref.Provider, ref.Model)
 		if err != nil || runtime == nil {
@@ -38,8 +40,9 @@ func (c *Core) fallbackModels(ctx context.Context, session Session) []agent.Fall
 			WindowTokens: c.modelContextWindowTokens(option.ID, modelID),
 			Label:        cmp.Or(option.Label, option.ID) + ", model " + modelID,
 		})
+		providerIDs = append(providerIDs, option.ID)
 	}
-	return fallbacks
+	return fallbacks, providerIDs
 }
 
 func cleanModelRefs(refs []ModelRef) []ModelRef {

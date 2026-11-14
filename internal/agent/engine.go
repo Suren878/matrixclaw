@@ -26,7 +26,9 @@ type Config struct {
 	// Hooks runs the user's hooks; nil runs none.
 	Hooks Hooks
 	// Verifier checks the session goal when a run would end; nil checks none.
-	Verifier    Verifier
+	Verifier Verifier
+	// Spend checks the run's money limits; nil checks none.
+	Spend       Spend
 	Attachments agentcontext.AttachmentReader
 	Now         func() time.Time
 	NewID       func(prefix string) string
@@ -131,6 +133,7 @@ type run struct {
 	delegated  time.Duration
 	anchor     *promptAnchor
 	requestSeq int64
+	retries    retries
 	// system and tools are built once, so every request of the run shares one
 	// prefix; a deferred tool's definition joins tools when a result loads it.
 	system   string

@@ -129,9 +129,17 @@ func (c *Core) nativeEngine(ctx context.Context, claimed claimedRun, session Ses
 		return agent.Task{}, nil, err
 	}
 	turn.RunID, turn.Continues, turn.ClientCapabilities = run.ID, continues, run.ClientCapabilities
+	root, err := c.rootSession(ctx, session)
+	if err != nil {
+		return agent.Task{}, nil, err
+	}
+	compact, compactWindow := c.compactRuntime(ctx)
+	fallbacks, fallbackProviders := c.fallbackModels(ctx, session)
+	pricing := c.sessionPricing(session, compact != nil)
+	pricing.fallbacks = fallbackProviders
 	batch := &toolBatch{}
 	engine := agent.New(agent.Config{
-		Journal:     coreJournal{c: c, batch: batch},
+		Journal:     coreJournal{c: c, batch: batch, pricing: pricing},
 		Tools:       coreTools{c: c, turn: turn, batch: batch, interrupted: claimed.Batch},
 		Approvals:   coreApprovals{c: c},
 		Inbox:       coreInbox{c: c, session: session, runID: run.ID},
@@ -140,6 +148,7 @@ func (c *Core) nativeEngine(ctx context.Context, claimed claimedRun, session Ses
 		Todos:       coreTodos{c: c},
 		Hooks:       c.engineHooks(session, turn),
 		Verifier:    coreVerifier{c: c},
+		Spend:       coreSpend{c: c, root: root},
 		Attachments: c.attachments,
 		Now:         func() time.Time { return c.now().UTC() },
 		NewID:       c.newID,
@@ -159,10 +168,10 @@ func (c *Core) nativeEngine(ctx context.Context, claimed claimedRun, session Ses
 		Continues:    continues,
 		Recovering:   claimed.Recovering,
 	}
-	if compact, windowTokens := c.compactRuntime(ctx); compact != nil {
-		task.CompactModel, task.CompactWindowTokens = compact, windowTokens
+	if compact != nil {
+		task.CompactModel, task.CompactWindowTokens = compact, compactWindow
 	}
-	task.Fallbacks = c.fallbackModels(ctx, session)
+	task.Fallbacks = fallbacks
 	return task, engine, nil
 }
 
