@@ -144,7 +144,7 @@ func (c *Core) deferMCPTools(specs []tools.Spec, windowTokens int) []tools.Spec 
 	for i := range specs {
 		if specs[i].IsMCP() {
 			specs[i].Deferred = true
-			catalog.WriteString(fmt.Sprintf("- %s: %s\n", specs[i].ID, oneLine(specs[i].Description)))
+			fmt.Fprintf(&catalog, "- %s: %s\n", specs[i].ID, oneLine(specs[i].Description))
 		}
 	}
 	specs[search].Description += strings.TrimRight(catalog.String(), "\n")

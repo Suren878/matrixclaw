@@ -107,3 +107,18 @@ func TestMCPBearerTokenVariableIsHiddenFromChildren(t *testing.T) {
 		t.Fatalf("ChildEnvironment = %q", got)
 	}
 }
+
+func TestToolSearchShareMustBeAPercent(t *testing.T) {
+	service, store := testService(t, Config{})
+	for _, refused := range []int{-1, 101} {
+		if _, err := service.UpdateMCPConfig(MCPConfigUpdate{ToolSearchPercent: ptr(refused)}); err == nil {
+			t.Errorf("%d accepted", refused)
+		}
+	}
+	if _, err := service.UpdateMCPConfig(MCPConfigUpdate{ToolSearchPercent: ptr(100)}); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := store.Load(); err != nil || cfg.Modules.MCP.ToolSearchPercent != 100 {
+		t.Fatalf("percent = %d, %v", cfg.Modules.MCP.ToolSearchPercent, err)
+	}
+}
