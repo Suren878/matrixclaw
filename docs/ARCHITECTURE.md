@@ -98,7 +98,8 @@ servers and closes external agents and modules.
   (admin reload/restart/stop, the session permission mode, writes to setup
   providers, external agents, module settings, MCP and the skills library,
   storage deletes, temporary-storage cleanup and settings, file checkpoint
-  restores, trusting a project's hooks, approving and deleting memory entries); or `session`,
+  restores, trusting a project's hooks, approving and deleting memory entries, a
+  session's spend limit, checked by the budget handler); or `session`,
   for every write that acts in a session (named by the path, by the run, task,
   approval, automation job or permission rule it names, or by the JSON body's
   `session_id` or client binding): members and guests are refused (403) there when the session
@@ -232,8 +233,8 @@ External-agent runs keep their own recovery in core.
 
 ## Agent engine
 
-`internal/agent` is the loop: steps, budget (steps, active time, tokens) and a
-final turn without tools, loop guard, output-limit continuation, completion
+`internal/agent` is the loop: steps, budget (steps, active time, tokens, and
+the money limits the `Spend` port reports) and a final turn without tools, loop guard, output-limit continuation, completion
 checks, context notes, summaries. It knows nothing of SQLite, HTTP or clients
 and talks to core through ports (`internal/agent/ports.go`):
 
@@ -249,6 +250,7 @@ and talks to core through ports (`internal/agent/ports.go`):
 | `Todos` | `coreTodos` | open todo items of the run's `/continue` chain |
 | `Hooks` | `coreHooks` | SessionStart context, Stop/SubagentStop verdict (and a child's output_schema check), PreCompact; nil without either |
 | `Verifier` | `coreVerifier` | the session goal's check command when a run would end |
+| `Spend` | `coreSpend` | what the top-level session (with its subagents) and the day have cost against their limits, before each step ([USAGE.md](USAGE.md)) |
 
 What the engine remembers between steps (`agent.RunState`) is checkpointed with
 the phase, so a parked or restarted run keeps it. How a step can go wrong:
@@ -270,6 +272,9 @@ the phase, so a parked or restarted run keeps it. How a step can go wrong:
   model's window, output limit and tool use apply; signed reasoning of other
   models is not replayed to it. `RunState.Fallbacks` keeps the switch across a
   restart; the session's next run starts on its own model again.
+- **Spend:** a reached session or daily spend limit turns the step into the
+  final turn (`budget_exhausted`) with a note naming the limit; 80% of the
+  nearest one sends the wrap-up note like the other budgets.
 - **Output limit:** a cut reply is kept and continued, with the limit raised
   once; a cut tool step runs its complete calls and tells the model a cut call
   was dropped. The fourth cut in a row turns the next step into the final turn (stop reason
@@ -366,9 +371,13 @@ chat, Codex Responses, Anthropic Messages, Gemini) and `factory`, which picks
 the adapter by provider type. `internal/sessionllm` keeps one runtime per
 provider and model.
 
-- Model metadata (window, output limit, tools, images, reasoning): the
+- Model metadata (window, output limit, tools, images, reasoning, price): the
   provider's own live listing, kept by provider ID and listed model ID in
-  `runtime/context-windows.json`, then static rules, then 128k.
+  `runtime/context-windows.json`, then static rules, then 128k. A price is
+  the user's `providers[].prices`, then the listing's, then the dated
+  built-in table (`pricing_table.go`), else unknown; core prices each step
+  when it records it (`run_steps.cost_usd`), so history keeps its price
+  ([USAGE.md](USAGE.md)).
   `SessionLLMRegistry.ContextWindow` applies a manual window only to the
   provider's configured model.
 - Errors: adapters return `*providers.APIError` (status, `Kind`,
@@ -521,7 +530,8 @@ provider and model.
   ask rule may catch it. The commands a wrapper or runner may run are matched
   by deny and ask rules too, so `deny rm:*` denies `pnpm exec rm -rf x`.
 - `tools.Result.Status` (`success`/`error`/`neutral`, empty = success) is the
-  only status field. Results over about 8k tokens go to
+  only status field. The engine times each call's `Execute` and keeps it as
+  the result part's `duration_ms`, which `/trace` shows. Results over about 8k tokens go to
   `sessions/<id>/tool-output/`, and the model gets head, tail and path.
 - A search (`grep`, `glob`, `ls`, `repo_map`) meets the rules by its
   directory: a deny or ask rule matching the directory decides the whole call.

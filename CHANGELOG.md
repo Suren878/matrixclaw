@@ -54,6 +54,26 @@
   loaded tool is appended to the tool list, so the prompt cache misses once,
   and stays loaded for the session's later runs; approvals, rules and plan
   mode treat it like any tool.
+- **What runs cost.** Every model step is priced in USD when it is recorded
+  and keeps that price: from `providers[].prices` in setup.json (by model id
+  or `"*"`; a local model can cost 0), else the provider's own listing
+  (OpenRouter), else a built-in table of OpenAI, Anthropic, Gemini, DeepSeek,
+  xAI and Z.AI list prices read on 2026-11-14 (long-prompt tiers, DeepSeek
+  peak hours and announced price changes included). A model without a known
+  price shows its tokens and "price unknown", never a guess. `/usage` shows
+  the session's cost with its subagents, cache savings, by model and by day;
+  `/usage days` covers every session; the API returns the same
+  (`GET /v1/sessions/{id}/usage`, `GET /v1/usage?days=`). The TUI header
+  shows the session's cost so far. See [docs/USAGE.md](docs/USAGE.md).
+- **Spend limits.** `daemon.spend.session` caps a top-level session with its
+  subagents, `/budget spend <dollars>` (owner only) sets one session's limit,
+  `daemon.spend.day` caps the daemon per day in `daemon.timezone`. A reached
+  limit ends the run with its final turn (`budget_exhausted`) and a note
+  naming the limit; raise it and `/continue`.
+- **`/trace`.** The latest run step by step: model, time, tokens, cost, stop
+  reason and retries of each step, its tool calls with status and duration,
+  summaries, loop-guard and budget notes, and the subagents it started
+  (`/trace runs`, `GET /v1/runs/{id}/trace`).
 
 ### Upgrade notes
 
@@ -83,6 +103,21 @@
   still refused.
 - The database gains migrations 008 and 009 (memory search and descriptions;
   run roles and the file versions). Back up before upgrading.
+- The database gains migration 010 (new `run_steps` and `session_budgets`
+  columns, an index on `run_steps.created_at`). Back up first (see
+  [docs/STORAGE.md](docs/STORAGE.md#database)); an older binary refuses the
+  migrated database.
+- Steps recorded before the upgrade have no price and show as "price
+  unknown"; they count toward no spend limit. Tool durations and step
+  retries are recorded from the upgrade on.
+- setup.json loading is strict: once `providers[].prices` or `daemon.spend`
+  is set, an older binary refuses the file. Remove those keys before going
+  back.
+- OpenRouter prices are learned the next time its models are listed (the
+  model picker or setup); until then its models have no price.
+- `GET /v1/sessions/{id}/usage` now covers the session with its subagents and
+  reports `summary`, `models`, `days`, `records` and `spend`; `summary` no
+  longer carries `session_id` (the report does).
 
 ## v0.2.4
 
