@@ -149,3 +149,23 @@ func isRetryable(err error) bool {
 	kind, _ := providers.ClassifyError(err)
 	return kind.Retryable()
 }
+
+func TestDecodeStreamPassesReasoningAndEachToolNameOnce(t *testing.T) {
+	frames := `data: {"choices":[{"delta":{"reasoning_content":"Look at "}}]}` + "\n\n" +
+		`data: {"choices":[{"delta":{"reasoning_content":"main.go"}}]}` + "\n\n" +
+		`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"read","arguments":""}}]}}]}` + "\n\n" +
+		`data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"path\":\"main.go\"}"}}]}}]}` + "\n\n" +
+		`data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}` + "\n\ndata: [DONE]\n\n"
+	var deltas []string
+	ctx := providers.WithStream(context.Background(), func(d providers.Delta) error {
+		deltas = append(deltas, string(d.Kind)+":"+d.Text+d.ToolName)
+		return nil
+	})
+	response, err := (&Runtime{}).decodeStream(ctx, strings.NewReader(frames))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(deltas, "|") != "reasoning:Look at |reasoning:main.go|tool_call:read" || len(response.ToolCalls) != 1 {
+		t.Fatalf("deltas = %q, calls = %+v", deltas, response.ToolCalls)
+	}
+}

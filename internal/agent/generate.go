@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"strings"
 	"time"
 
 	"github.com/Suren878/matrixclaw/internal/providers"
@@ -221,14 +222,26 @@ func (r *run) generate(ctx context.Context, request providers.Request) (generati
 			dirty = true
 		}
 	}
-	streamCtx := providers.WithTextStream(ctx, func(delta string) error {
+	var activity activityReport
+	streamCtx := providers.WithStream(ctx, func(delta providers.Delta) error {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
-		add(sanitizer.Push(delta))
-		return flush(false)
+		switch delta.Kind {
+		case providers.DeltaReasoning:
+			r.reportActivity(&activity, ActivityThinking, "", delta.Text)
+		case providers.DeltaToolCall:
+			r.reportActivity(&activity, ActivityCallingTool, delta.ToolName, "")
+		case providers.DeltaText:
+			add(sanitizer.Push(delta.Text))
+			return flush(false)
+		}
+		return nil
 	})
 	response, latency, err := r.generateOnSlot(streamCtx, r.task.Model, request)
+	if activity.shown {
+		r.Sink.Emit(Event{Kind: EventActivity, SessionID: r.task.SessionID, RunID: r.task.RunID})
+	}
 	if err == nil {
 		r.recordStep(ctx, response, stepStopReason(response), latency)
 	}
@@ -238,6 +251,40 @@ func (r *run) generate(ctx context.Context, request providers.Request) (generati
 	}
 	gen.response = response
 	return gen, err
+}
+
+// activityReport is what clients were last told the streaming model does.
+type activityReport struct {
+	activity  Activity
+	tool      string
+	reasoning strings.Builder
+	at        time.Time
+	shown     bool
+}
+
+// reasoningTailRunes is how much of the reasoning so far an activity event carries.
+const reasoningTailRunes = 280
+
+// reportActivity tells clients what the model does now: at once when it
+// starts something else, else at most every flush interval.
+func (r *run) reportActivity(report *activityReport, activity Activity, tool string, reasoning string) {
+	report.reasoning.WriteString(reasoning)
+	now := r.Now()
+	if report.shown && activity == report.activity && tool == report.tool && now.Sub(report.at) < ProgressFlushInterval {
+		return
+	}
+	report.activity, report.tool, report.at, report.shown = activity, tool, now, true
+	event := Event{Kind: EventActivity, SessionID: r.task.SessionID, RunID: r.task.RunID, Activity: activity, ToolName: tool}
+	if activity == ActivityThinking {
+		event.Reasoning = reasoningTail(report.reasoning.String())
+	}
+	r.Sink.Emit(event)
+}
+
+// reasoningTail is the last reasoningTailRunes runes of reasoning.
+func reasoningTail(reasoning string) string {
+	runes := []rune(strings.TrimSpace(reasoning))
+	return string(runes[max(0, len(runes)-reasoningTailRunes):])
 }
 
 // generateOnSlot runs one generation holding a model slot, given back even if

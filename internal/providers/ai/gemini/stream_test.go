@@ -32,8 +32,10 @@ func TestGenerateStreamsDeltasUntilFinishReason(t *testing.T) {
 		t.Fatal(err)
 	}
 	var preview strings.Builder
-	ctx := providers.WithTextStream(context.Background(), func(delta string) error {
-		preview.WriteString(delta)
+	ctx := providers.WithStream(context.Background(), func(d providers.Delta) error {
+		if d.Kind == providers.DeltaText {
+			preview.WriteString(d.Text)
+		}
 		return nil
 	})
 	response, err := runtime.Generate(ctx, providers.Request{Messages: []providers.Message{{Role: "user", Content: "hello"}}})

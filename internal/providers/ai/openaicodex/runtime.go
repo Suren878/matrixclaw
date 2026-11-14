@@ -216,12 +216,13 @@ type responsesResponse struct {
 }
 
 type responsesStreamEvent struct {
-	Type     string            `json:"type,omitempty"`
-	Delta    string            `json:"delta,omitempty"`
-	Response responsesResponse `json:"response,omitempty"`
-	Error    *responsesError   `json:"error,omitempty"`
-	Message  string            `json:"message,omitempty"`
-	Code     string            `json:"code,omitempty"`
+	Type     string              `json:"type,omitempty"`
+	Delta    string              `json:"delta,omitempty"`
+	Response responsesResponse   `json:"response,omitempty"`
+	Item     responsesOutputItem `json:"item,omitempty"`
+	Error    *responsesError     `json:"error,omitempty"`
+	Message  string              `json:"message,omitempty"`
+	Code     string              `json:"code,omitempty"`
 }
 
 type responsesError struct {

@@ -138,6 +138,10 @@ func (r *Runtime) decodeStream(ctx context.Context, body io.Reader) (providers.R
 		switch textutil.FirstNonEmpty(chunk.Type, event.Type) {
 		case "response.output_text.delta", "response.refusal.delta":
 			return providers.StreamText(ctx, chunk.Delta)
+		case "response.output_item.added":
+			if chunk.Item.Type == "function_call" {
+				return providers.StreamToolCall(ctx, strings.TrimSpace(chunk.Item.Name))
+			}
 		case "error":
 			return responsesFailure(chunk.Code, chunk.Message, "stream error")
 		case "response.failed", "response.cancelled":

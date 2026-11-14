@@ -113,7 +113,11 @@ servers and closes external agents and modules.
 - `GET /v1/events` is a per-session SSE stream: `message.created|updated`,
   `run.updated`, `tool.updated`, `approval.requested|resolved`,
   `input.updated`, `task.updated`, `todo.updated`, `goal.updated`, `context.updated` (context
-  size the engine measured after each step). Replay with `?after=` covers only
+  size the engine measured after each step), `run.activity` (what the model
+  does while its reply streams: `thinking` with the last 280 runes of its
+  reasoning, `calling_tool` with the tool's name, at once on a change and else
+  at most every 750 ms; an empty activity when the reply is done). The
+  terminal shows it in the working line; Telegram ignores it. Replay with `?after=` covers only
   a 256-event ring shared by all sessions (the bus is `internal/events`).
 - Each subscriber gets events in ID order. One that falls 512 events behind
   is closed, never skipped silently; its client reconnects and reloads. An
@@ -372,6 +376,10 @@ provider and model.
 - Codex OAuth: every refresh holds a flock on `<auth store>.lock`, since the
   daemon and the CLI share the single-use refresh token; a 401 refreshes once
   and retries, then fails with `providers.ErrReauthRequired`.
+- A streamed reply goes through one sink (`providers.WithStream`): text,
+  reasoning and, as soon as a call's name is known, the tool it calls. Text
+  is journaled as the reply streams; reasoning and tool names become
+  `run.activity` events.
 - The stream idle timeout is 120 s, 5 min at high and 10 min at xhigh
   reasoning effort.
 

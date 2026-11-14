@@ -140,7 +140,7 @@ func (r *Runtime) Generate(ctx context.Context, request providers.Request) (prov
 		return providers.Response{}, err
 	}
 	r.requestThinking(&payload)
-	if providers.TextStreamFromContext(ctx) != nil {
+	if providers.Streaming(ctx) {
 		payload.Stream = true
 	}
 	response, err := r.send(ctx, payload)

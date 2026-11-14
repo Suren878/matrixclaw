@@ -13,6 +13,10 @@
   next model of `fallback_models` instead of stopping. The switch is shown as
   a note in the session and as a `fallback` row in the run's steps. Set the
   list under `/provider` -> Fallback models.
+- **See the model think.** While a reply streams, the terminal's working line
+  shows "Thinking: ..." with the latest line of the model's reasoning, and
+  "Preparing <tool>" as soon as the model starts writing a tool call, before
+  the call is complete (`run.activity` events).
 - **Tools show images.** An image a tool returns, such as a browser
   screenshot from an MCP server, reaches the model with the tool's result:
   inside the result on Anthropic and Gemini 3, in a message right after the

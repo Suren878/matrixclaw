@@ -13,8 +13,10 @@ import (
 func TestCompletedStreamUsesFinalTextAndOrderedTools(t *testing.T) {
 	runtime := &Runtime{RuntimeBase: providers.RuntimeBase{Model: "test-model"}}
 	var preview strings.Builder
-	ctx := providers.WithTextStream(context.Background(), func(delta string) error {
-		preview.WriteString(delta)
+	ctx := providers.WithStream(context.Background(), func(d providers.Delta) error {
+		if d.Kind == providers.DeltaText {
+			preview.WriteString(d.Text)
+		}
 		return nil
 	})
 	stream := `data: {"type":"response.output_text.delta","delta":"provisional"}
@@ -111,7 +113,7 @@ func TestStreamPropagatesCancellationAndSinkFailure(t *testing.T) {
 		t.Fatalf("cancellation error=%v", err)
 	}
 	sinkErr := errors.New("storage unavailable")
-	ctx = providers.WithTextStream(context.Background(), func(string) error { return sinkErr })
+	ctx = providers.WithStream(context.Background(), func(providers.Delta) error { return sinkErr })
 	if _, err := (&Runtime{}).decodeStream(ctx, strings.NewReader("data: {\"type\":\"response.output_text.delta\",\"delta\":\"hi\"}\n\n")); !errors.Is(err, sinkErr) {
 		t.Fatalf("sink error=%v", err)
 	}

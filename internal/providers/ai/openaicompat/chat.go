@@ -293,7 +293,7 @@ func (r *Runtime) chatPayload(ctx context.Context, request providers.Request) ch
 	if r.reasoningEffort != "" && (len(payload.Tools) == 0 || r.Capabilities.ToolCalling) {
 		payload.ReasoningEffort = r.reasoningEffort
 	}
-	if providers.TextStreamFromContext(ctx) != nil {
+	if providers.Streaming(ctx) {
 		payload.Stream = true
 		// Streamed chat completions report usage only when asked to.
 		payload.StreamOptions = &chatStreamOptions{IncludeUsage: true}

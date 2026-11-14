@@ -101,7 +101,10 @@ func (r *Runtime) decodeStream(ctx context.Context, body io.Reader) (providers.R
 			case "thinking":
 				if chunk.ContentBlock.Thinking != nil {
 					started.text.WriteString(*chunk.ContentBlock.Thinking)
+					return providers.StreamReasoning(ctx, *chunk.ContentBlock.Thinking)
 				}
+			case "tool_use":
+				return providers.StreamToolCall(ctx, strings.TrimSpace(chunk.ContentBlock.Name))
 			}
 		case "content_block_delta":
 			blockType := streamDeltaBlockType(chunk.Delta.Type)
@@ -118,6 +121,7 @@ func (r *Runtime) decodeStream(ctx context.Context, body io.Reader) (providers.R
 				block.input.WriteString(chunk.Delta.PartialJSON)
 			case "thinking_delta":
 				block.text.WriteString(chunk.Delta.Thinking)
+				return providers.StreamReasoning(ctx, chunk.Delta.Thinking)
 			case "signature_delta":
 				block.signature.WriteString(chunk.Delta.Signature)
 			default:

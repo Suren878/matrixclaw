@@ -33,6 +33,9 @@ func (s coreSink) Emit(event agent.Event) {
 	case agent.EventToolFinished:
 		prepared := preparedToolCall{SessionID: event.SessionID, RunID: event.RunID, ToolName: event.ToolName, ToolCallID: event.ToolCallID}
 		s.c.publishFinishedToolUpdate(prepared, event.ResultMessageID, event.Result)
+	case agent.EventActivity:
+		activity := RunActivity{RunID: event.RunID, Activity: string(event.Activity), ToolName: event.ToolName, Reasoning: event.Reasoning}
+		s.c.publishEvent(events.Event{Type: EventRunActivity, SessionID: event.SessionID, RunID: event.RunID, Payload: activity})
 	case agent.EventContextMeasured:
 		s.c.publishContextUsage(ContextUsage{SessionID: event.SessionID, TokenEstimate: event.ContextTokens, WindowTokens: event.WindowTokens}, event.RunID)
 	}

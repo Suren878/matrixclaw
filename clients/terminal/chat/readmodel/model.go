@@ -28,6 +28,8 @@ type Model struct {
 	todo         *todo.List
 	goal         *core.SessionGoal
 	run          *core.Run
+	// activity is what the current run's model does while its reply streams.
+	activity *core.RunActivity
 	// lastEventAt is when the session last showed activity, by daemon clock.
 	lastEventAt time.Time
 
@@ -172,6 +174,18 @@ func (m *Model) Apply(event daemonclient.LiveEvent) error {
 			return err
 		}
 		m.run = &run
+		if m.activity != nil && (m.activity.RunID != run.ID || run.Status.Terminal()) {
+			m.activity = nil
+		}
+	case core.EventRunActivity:
+		activity, err := event.DecodeRunActivity()
+		if err != nil {
+			return err
+		}
+		m.activity = &activity
+		if activity.Activity == "" {
+			m.activity = nil
+		}
 	case core.EventTodoUpdated:
 		list, err := event.DecodeTodo()
 		if err != nil {
@@ -219,6 +233,7 @@ func (m *Model) Context() *core.ContextReport       { return m.context }
 func (m *Model) Todo() *todo.List                   { return m.todo }
 func (m *Model) Goal() *core.SessionGoal            { return m.goal }
 func (m *Model) Run() *core.Run                     { return m.run }
+func (m *Model) Activity() *core.RunActivity        { return m.activity }
 func (m *Model) LastEventAt() time.Time             { return m.lastEventAt }
 func (m *Model) ToolUpdates() []core.ToolUpdate     { return m.toolUpdateList }
 func (m *Model) PendingInputs() []core.SessionInput { return m.inputList }

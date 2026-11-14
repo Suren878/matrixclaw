@@ -17,7 +17,18 @@ const (
 	EventInputUpdated    events.Type = "input.updated"
 	EventTaskUpdated     events.Type = "task.updated"
 	EventContextUpdated  events.Type = "context.updated"
+	EventRunActivity     events.Type = "run.activity"
 )
+
+// RunActivity is what a run's model does while its reply streams: thinking
+// (Reasoning ends with its latest text) or calling ToolName; an empty
+// Activity once the reply is done.
+type RunActivity struct {
+	RunID     string `json:"run_id"`
+	Activity  string `json:"activity,omitempty"`
+	ToolName  string `json:"tool_name,omitempty"`
+	Reasoning string `json:"reasoning,omitempty"`
+}
 
 // ContextUsage is how much of the model's window a session's conversation
 // fills, as measured after a run's latest step.

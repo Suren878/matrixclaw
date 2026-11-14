@@ -46,11 +46,18 @@ func (r *Runtime) decodeStream(ctx context.Context, body io.Reader) (providers.R
 
 		deltaChunk := chunk.Choices[0].Delta
 		for _, toolCall := range deltaChunk.ToolCalls {
-			toolCalls.merge(toolCall)
+			if name := toolCalls.merge(toolCall); name != "" {
+				if err := providers.StreamToolCall(ctx, name); err != nil {
+					return err
+				}
+			}
 		}
 		if deltaChunk.ReasoningContent != nil {
 			reasoningContentSeen = true
 			reasoningContent.WriteString(*deltaChunk.ReasoningContent)
+			if err := providers.StreamReasoning(ctx, *deltaChunk.ReasoningContent); err != nil {
+				return err
+			}
 		}
 
 		delta := deltaChunk.Content
@@ -97,7 +104,9 @@ type streamToolCalls struct {
 	last    *streamToolCall
 }
 
-func (s *streamToolCalls) merge(delta chatCompletionToolCallDelta) {
+// merge adds delta to its call and returns the call's name when this delta
+// gave it one.
+func (s *streamToolCalls) merge(delta chatCompletionToolCallDelta) string {
 	call := s.last
 	if delta.Index != nil {
 		call = s.byIndex[*delta.Index]
@@ -120,12 +129,17 @@ func (s *streamToolCalls) merge(delta chatCompletionToolCallDelta) {
 	if id != "" {
 		call.id = id
 	}
+	named := ""
 	if name := strings.TrimSpace(delta.Function.Name); name != "" {
+		if call.name == "" {
+			named = name
+		}
 		call.name = name
 	}
 	if delta.Function.Arguments != "" {
 		call.arguments.WriteString(delta.Function.Arguments)
 	}
+	return named
 }
 
 func (s *streamToolCalls) nextIndex() int {

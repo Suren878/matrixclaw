@@ -12,6 +12,7 @@ import (
 	surfaceheader "github.com/Suren878/matrixclaw/clients/terminal/ui/surface/header"
 	surfacemessage "github.com/Suren878/matrixclaw/clients/terminal/ui/surface/message"
 	surfacestyles "github.com/Suren878/matrixclaw/clients/terminal/ui/surface/styles"
+	"github.com/Suren878/matrixclaw/internal/agent"
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/textutil"
 	"github.com/Suren878/matrixclaw/internal/toolview"
@@ -202,6 +203,9 @@ func (m *appModel) workingStatusPhase() string {
 	if snapshot.Run() != nil && snapshot.Run().Status == core.RunStatusAccepted {
 		return "Waiting for model"
 	}
+	if phase := streamingActivityPhase(snapshot); phase != "" {
+		return phase
+	}
 	if phase := modelOutputPhase(snapshot.Messages()); phase != "" {
 		return phase
 	}
@@ -209,6 +213,27 @@ func (m *appModel) workingStatusPhase() string {
 		return phase
 	}
 	return "Waiting for model"
+}
+
+// streamingActivityPhase is what the current run's model does while its reply
+// streams: thinking, with the end of its latest reasoning line, or the tool it
+// is writing a call to.
+func streamingActivityPhase(snapshot *readmodel.Model) string {
+	activity, run := snapshot.Activity(), snapshot.Run()
+	if activity == nil || run == nil || activity.RunID != run.ID {
+		return ""
+	}
+	switch activity.Activity {
+	case string(agent.ActivityThinking):
+		lines := strings.Split(strings.TrimSpace(activity.Reasoning), "\n")
+		if line := strings.TrimSpace(lines[len(lines)-1]); line != "" {
+			return "Thinking: " + textutil.Clip(line, 60, "…")
+		}
+		return "Thinking"
+	case string(agent.ActivityCallingTool):
+		return "Preparing " + toolview.Describe(activity.ToolName, "").Title
+	}
+	return ""
 }
 
 func activeRunWaitingForPermission(snapshot *readmodel.Model) bool {

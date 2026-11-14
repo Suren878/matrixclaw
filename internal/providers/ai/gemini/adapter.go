@@ -346,10 +346,8 @@ func (r *Runtime) decodeStream(ctx context.Context, body io.Reader) (providers.R
 		candidate := chunk.Candidates[0]
 		for _, part := range candidate.Content.Parts {
 			parts = append(parts, part)
-			if !part.Thought {
-				if err := providers.StreamText(ctx, part.Text); err != nil {
-					return err
-				}
+			if err := streamPart(ctx, part); err != nil {
+				return err
 			}
 		}
 		if candidate.FinishReason != "" {
@@ -371,6 +369,19 @@ func (r *Runtime) decodeStream(ctx context.Context, body io.Reader) (providers.R
 		return providers.Response{}, err
 	}
 	return r.reply(parts, stop, usage)
+}
+
+// streamPart forwards a streamed part: its text, its thought summary, or the
+// function it calls, which Gemini sends whole.
+func streamPart(ctx context.Context, part geminiPart) error {
+	switch {
+	case part.FunctionCall != nil:
+		return providers.StreamToolCall(ctx, strings.TrimSpace(part.FunctionCall.Name))
+	case part.Thought:
+		return providers.StreamReasoning(ctx, part.Text)
+	default:
+		return providers.StreamText(ctx, part.Text)
+	}
 }
 
 // streamError reports a mid-stream error chunk, classified like the HTTP
