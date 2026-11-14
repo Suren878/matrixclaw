@@ -39,6 +39,16 @@ func (c *Client) GetRun(ctx context.Context, runID string) (core.Run, error) {
 	return response.Run, nil
 }
 
+// RunSteps lists the run's model generations with their token counts.
+func (c *Client) RunSteps(ctx context.Context, runID string) ([]core.RunStep, error) {
+	var response core.RunStepsResponse
+	path := "/v1/runs/" + escapedPath(runID) + "/steps"
+	if err := c.doJSON(ctx, http.MethodGet, path, nil, &response); err != nil {
+		return nil, err
+	}
+	return response.Steps, nil
+}
+
 func (c *Client) RunProgress(ctx context.Context, runID string) (core.RunProgress, error) {
 	var response core.RunProgressResponse
 	path := "/v1/runs/" + escapedPath(runID) + "/progress"
