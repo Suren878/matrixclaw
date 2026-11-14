@@ -88,6 +88,8 @@ func Run(io IO, binaryName string, args []string) int {
 		return runMCPCommand(stdout, stderr, binaryName, service, args[1:])
 	case "skills":
 		return runSkillsCommand(stdout, stderr, binaryName, service, args[1:])
+	case "eval":
+		return runEvalCommand(stdout, stderr, binaryName, service, args[1:])
 	case "tui":
 		return runTUICommand(stdout, stderr, binaryName, service, args[1:])
 	case "help", "-h", "--help":
@@ -148,6 +150,7 @@ func printUsage(w io.Writer, binaryName string) {
 	_, _ = fmt.Fprintf(w, "  %s agents start     Create an external agent session\n", binaryName)
 	_, _ = fmt.Fprintf(w, "  %s mcp serve        Run a stdio MCP server proxying matrixclaw tools\n", binaryName)
 	_, _ = fmt.Fprintf(w, "  %s skills           Manage Matrixclaw skills\n", binaryName)
+	_, _ = fmt.Fprintf(w, "  %s eval run SUITE   Measure the agent on a task suite (isolated daemon)\n", binaryName)
 	_, _ = fmt.Fprintf(w, "  %s tui [WORKDIR]    Open terminal chat for the current or given directory\n", binaryName)
 }
 
