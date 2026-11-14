@@ -32,6 +32,9 @@ type nativeTurn struct {
 	// model gets apply_patch instead of edit and multiedit.
 	Plan       bool
 	PatchEdits bool
+	// WindowTokens is the model's context window, against which MCP tool
+	// definitions are deferred.
+	WindowTokens int
 }
 
 // coreTools is the Tools port of one native run; interrupted is the tool
@@ -75,7 +78,7 @@ func (t coreTools) Specs(ctx context.Context) []tools.Spec {
 			specs[i] = t.c.agentToolSpec(ctx, specs[i], t.turn)
 		}
 	}
-	return specs
+	return t.c.deferMCPTools(specs, t.turn.WindowTokens)
 }
 
 // scope is the run session's call scope, read once per group of calls.

@@ -15,6 +15,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	mcpbridge "github.com/Suren878/matrixclaw/internal/mcp"
+	"github.com/Suren878/matrixclaw/internal/mcp/mcptest"
 	"github.com/Suren878/matrixclaw/internal/setup"
 	"github.com/Suren878/matrixclaw/internal/tools"
 )
@@ -42,10 +43,10 @@ func mcpServer(t *testing.T, ids ...string) string {
 }
 
 func countingModule(extra ExtraServer) (*Module, *atomic.Int32) {
-	m := New(extra)
+	m := New(extra, nil)
 	var connects atomic.Int32
 	connect := m.connect
-	m.connect = func(ctx context.Context, cfg mcpbridge.ServerConfig) (session, error) {
+	m.connect = func(ctx context.Context, cfg mcpbridge.ServerConfig) (*mcpbridge.Session, error) {
 		connects.Add(1)
 		return connect(ctx, cfg)
 	}
@@ -216,5 +217,49 @@ func TestStdioServersStartWithoutTheDaemonsKeys(t *testing.T) {
 
 	if len(servers) != 1 || slices.Contains(servers[0].Environ, "OPENAI_API_KEY=sk-daemon") || !slices.ContainsFunc(servers[0].Environ, func(pair string) bool { return strings.HasPrefix(pair, "PATH=") }) {
 		t.Fatalf("servers = %+v", servers)
+	}
+}
+
+func TestResourcesAreReadThroughReadOnlyToolsAndPromptsRender(t *testing.T) {
+	docs := mcptest.NewServer(t, mcptest.AddDocs, nil)
+	plain := mcptest.NewServer(t, nil, nil)
+	m := New(nil, nil)
+	defer func() { _ = m.Close() }()
+	if err := m.Apply(t.Context(), withServers(true,
+		setup.MCPServerConfig{ID: "docs", Enabled: true, Transport: "http", Endpoint: docs.URL},
+		setup.MCPServerConfig{ID: "plain", Enabled: true, Transport: "http", Endpoint: plain.URL},
+	)); err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]tools.Executor{}
+	for _, tool := range m.Tools() {
+		byID[tool.Spec().ID] = tool
+	}
+	list, read := byID[mcpbridge.ListResourcesTool], byID[mcpbridge.ReadResourceTool]
+	if list == nil || read == nil || read.Spec().Mutates() || read.Spec().Asks {
+		t.Fatalf("tools = %v", toolIDs(m))
+	}
+	if schema := string(read.Spec().InputJSONSchema); !strings.Contains(schema, `"enum":["docs"]`) {
+		t.Fatalf("read schema offers servers without resources: %s", schema)
+	}
+	listed, err := list.Execute(t.Context(), tools.Call{Args: []byte(`{"server":"docs"}`)})
+	if err != nil || !strings.Contains(listed.Content, "docs://readme — readme (text/markdown): How to start.") || !strings.Contains(listed.Content, "template docs://{page}") {
+		t.Fatalf("list = %+v, %v", listed, err)
+	}
+	got, err := read.Execute(t.Context(), tools.Call{Args: []byte(`{"server":"docs","uri":"docs://readme"}`)})
+	if err != nil || got.Content != "# Readme\nRun make." {
+		t.Fatalf("read = %+v, %v", got, err)
+	}
+	if missing, _ := read.Execute(t.Context(), tools.Call{Args: []byte(`{"server":"plain","uri":"docs://readme"}`)}); !missing.IsError() {
+		t.Fatalf("read from a server without resources = %+v", missing)
+	}
+
+	prompts := m.Prompts(t.Context())
+	if len(prompts) != 1 || prompts[0].Server != "docs" || prompts[0].Name != "review" || !prompts[0].Arguments[0].Required {
+		t.Fatalf("prompts = %+v", prompts)
+	}
+	text, err := m.RenderPrompt(t.Context(), "docs", "review", map[string]string{"topic": "the cache"})
+	if err != nil || text != "Review the cache carefully." {
+		t.Fatalf("render = %q, %v", text, err)
 	}
 }

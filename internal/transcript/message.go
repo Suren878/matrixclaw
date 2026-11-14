@@ -129,6 +129,8 @@ type ToolResultPart struct {
 	Status string `json:"status,omitempty"`
 	// OutputPath is the file holding the full output when Content was cut.
 	OutputPath string `json:"output_path,omitempty"`
+	// Load names the deferred tools the result made callable.
+	Load []string `json:"load,omitempty"`
 }
 
 // IsError reports whether the call failed.

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,12 +19,16 @@ import (
 	"github.com/Suren878/matrixclaw/internal/tools"
 )
 
-// Session is a connection to one MCP server and the tools it offers. A server
-// that stopped is started again on the next call.
+// Session is a connection to one MCP server: the tools it offers and
+// whether it serves resources and prompts. A server that stopped is started
+// again on the next request.
 type Session struct {
-	server ServerConfig
-	tools  []*sdk.Tool
-	// calls serialises calls on the session; mu guards the connection.
+	server    ServerConfig
+	auth      *OAuth
+	tools     []*sdk.Tool
+	resources bool
+	prompts   bool
+	// calls serialises requests on the session; mu guards the connection.
 	calls  sync.Mutex
 	mu     sync.Mutex
 	conn   *sdk.ClientSession
@@ -31,43 +36,69 @@ type Session struct {
 	closed bool
 }
 
-// Connect starts or reaches the server and lists its tools.
-func Connect(ctx context.Context, cfg ServerConfig) (*Session, error) {
-	conn, done, serverTools, err := dial(ctx, cfg)
+// Connect starts or reaches the server and lists its tools; auth signs
+// requests to an http server in, nil sends none of its tokens.
+func Connect(ctx context.Context, cfg ServerConfig, auth *OAuth) (*Session, error) {
+	conn, done, err := dial(ctx, cfg, auth)
 	if err != nil {
 		return nil, err
 	}
-	return &Session{server: cfg, tools: serverTools, conn: conn, done: done}, nil
+	session := &Session{server: cfg, auth: auth, conn: conn, done: done}
+	if caps := conn.InitializeResult().Capabilities; caps != nil {
+		session.resources, session.prompts = caps.Resources != nil, caps.Prompts != nil
+		if caps.Tools != nil {
+			listCtx, cancel := context.WithTimeout(ctx, connectTimeout(cfg))
+			defer cancel()
+			result, err := conn.ListTools(listCtx, nil)
+			if err != nil {
+				_ = conn.Close()
+				return nil, fmt.Errorf("mcp: list tools for %s: %w", session.Name(), err)
+			}
+			session.tools = result.Tools
+		}
+	}
+	return session, nil
 }
 
-// dial connects to the server; done is closed when the connection ends.
-func dial(ctx context.Context, cfg ServerConfig) (*sdk.ClientSession, <-chan struct{}, []*sdk.Tool, error) {
-	timeout := cfg.Timeout
-	if timeout <= 0 {
-		timeout = 15 * time.Second
+func connectTimeout(cfg ServerConfig) time.Duration {
+	if cfg.Timeout > 0 {
+		return cfg.Timeout
 	}
-	connectCtx, cancel := context.WithTimeout(ctx, timeout)
+	return 15 * time.Second
+}
+
+// dial connects to the server; done is closed when the connection ends. An
+// http server without its own Authorization refusing the connect with 401
+// asks for a sign-in.
+func dial(ctx context.Context, cfg ServerConfig, auth *OAuth) (*sdk.ClientSession, <-chan struct{}, error) {
+	connectCtx, cancel := context.WithTimeout(ctx, connectTimeout(cfg))
 	defer cancel()
 
 	client := sdk.NewClient(&sdk.Implementation{
 		Name:    "matrixclaw",
 		Version: "1.0.0",
 	}, &sdk.ClientOptions{Capabilities: &sdk.ClientCapabilities{}})
-	conn, err := client.Connect(connectCtx, serverTransport(cfg), nil)
+	var refused atomic.Bool
+	transport, err := serverTransport(cfg, auth, &refused)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("mcp: connect %s: %w", textutil.FirstNonEmpty(cfg.Name, cfg.ID), err)
+		return nil, nil, err
 	}
-	toolsResult, err := conn.ListTools(connectCtx, nil)
+	conn, err := client.Connect(connectCtx, transport, nil)
+	if err != nil && refused.Load() {
+		if _, header := cfg.Headers["Authorization"]; header || cfg.BearerTokenEnv != "" {
+			return nil, nil, fmt.Errorf("mcp: connect %s: the server refused its Authorization (401)", textutil.FirstNonEmpty(cfg.Name, cfg.ID))
+		}
+		return nil, nil, fmt.Errorf("mcp: connect %s: %w", textutil.FirstNonEmpty(cfg.Name, cfg.ID), ErrSignInRequired)
+	}
 	if err != nil {
-		_ = conn.Close()
-		return nil, nil, nil, fmt.Errorf("mcp: list tools for %s: %w", textutil.FirstNonEmpty(cfg.Name, cfg.ID), err)
+		return nil, nil, fmt.Errorf("mcp: connect %s: %w", textutil.FirstNonEmpty(cfg.Name, cfg.ID), err)
 	}
 	done := make(chan struct{})
 	go func() {
 		_ = conn.Wait()
 		close(done)
 	}()
-	return conn, done, toolsResult.Tools, nil
+	return conn, done, nil
 }
 
 // Name is the server's display name.
@@ -83,6 +114,10 @@ func (s *Session) Tools() []tools.Executor {
 	}
 	return out
 }
+
+// ServesResources and ServesPrompts report the server's capabilities.
+func (s *Session) ServesResources() bool { return s.resources }
+func (s *Session) ServesPrompts() bool   { return s.prompts }
 
 // Alive reports whether the connection to the server is still open.
 func (s *Session) Alive() bool {
@@ -104,21 +139,22 @@ func (s *Session) Close() error {
 	return s.conn.Close()
 }
 
-// callTool calls one tool, first restarting a server that stopped. A call the
-// server died during is not repeated: it may have had effects.
-func (s *Session) callTool(ctx context.Context, params *sdk.CallToolParams) (*sdk.CallToolResult, error) {
+// do runs one request on the connection, first restarting a server that
+// stopped. A request the server died during is not repeated: a tool call may
+// have had effects.
+func (s *Session) do(ctx context.Context, request func(*sdk.ClientSession) error) error {
 	s.calls.Lock()
 	defer s.calls.Unlock()
 	if !s.Alive() {
-		conn, done, _, err := dial(ctx, s.server)
+		conn, done, err := dial(ctx, s.server, s.auth)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		s.mu.Lock()
 		if s.closed {
 			s.mu.Unlock()
 			_ = conn.Close()
-			return nil, fmt.Errorf("mcp: %s session is closed", s.Name())
+			return fmt.Errorf("mcp: %s session is closed", s.Name())
 		}
 		s.conn, s.done = conn, done
 		s.mu.Unlock()
@@ -127,14 +163,22 @@ func (s *Session) callTool(ctx context.Context, params *sdk.CallToolParams) (*sd
 	conn, closed := s.conn, s.closed
 	s.mu.Unlock()
 	if closed {
-		return nil, fmt.Errorf("mcp: %s session is closed", s.Name())
+		return fmt.Errorf("mcp: %s session is closed", s.Name())
 	}
-	return conn.CallTool(ctx, params)
+	return request(conn)
 }
 
-func serverTransport(cfg ServerConfig) sdk.Transport {
+func (s *Session) callTool(ctx context.Context, params *sdk.CallToolParams) (result *sdk.CallToolResult, err error) {
+	err = s.do(ctx, func(conn *sdk.ClientSession) error {
+		result, err = conn.CallTool(ctx, params)
+		return err
+	})
+	return result, err
+}
+
+func serverTransport(cfg ServerConfig, auth *OAuth, refused *atomic.Bool) (sdk.Transport, error) {
 	if cfg.Transport == TransportHTTP {
-		return &sdk.StreamableClientTransport{Endpoint: cfg.Endpoint}
+		return httpTransport(cfg, auth, refused)
 	}
 	cmd := exec.Command(cfg.Command, cfg.Args...)
 	environ := cfg.Environ
@@ -143,7 +187,7 @@ func serverTransport(cfg ServerConfig) sdk.Transport {
 	}
 	cmd.Env = append(slices.Clone(environ), envPairs(cfg.Env)...)
 	procsup.Prepare(cmd)
-	return &sdk.CommandTransport{Command: cmd}
+	return &sdk.CommandTransport{Command: cmd}, nil
 }
 
 func envPairs(values map[string]string) []string {

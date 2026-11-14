@@ -74,7 +74,7 @@ func writeDaemonEnvironmentFile(setupPath string, cfg Config) error {
 	}
 	values, missing := daemonEnvironmentValues(names, existing)
 	if len(missing) > 0 {
-		return fmt.Errorf("daemon provider environment variable %s is required; export it and re-run setup", strings.Join(missing, ", "))
+		return fmt.Errorf("daemon environment variable %s is required; export it and re-run setup", strings.Join(missing, ", "))
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -106,6 +106,11 @@ func daemonEnvironmentNames(cfg Config) []string {
 			continue
 		}
 		seen[envName] = struct{}{}
+	}
+	for _, name := range mcpBearerTokenEnvs(cfg) {
+		if validEnvironmentName(name) {
+			seen[name] = struct{}{}
+		}
 	}
 
 	names := make([]string, 0, len(seen))

@@ -31,6 +31,37 @@
   inside the result on Anthropic and Gemini 3, in a message right after the
   results elsewhere. Before, MCP images reached the model only as a line
   like `<image mime=image/png bytes=...>`.
+- **Headers for remote MCP servers.** An http MCP server takes `headers`
+  (an API key, `Authorization: Bearer ...`) or `bearer_token_env`, the
+  variable holding its token; both are set on the server's edit screen.
+  Header values are secrets: clients see them masked, and the token variable
+  is hidden from commands and stdio servers.
+- **Sign in to remote MCP servers.** An http server that asks for OAuth
+  shows **Sign in** on its `/modules mcp` screen, in the terminal and in
+  Telegram. Discovery, dynamic client registration, PKCE and token refresh
+  follow the MCP authorization spec; a browser on another machine works by
+  pasting the address it ends on. Tokens are kept in `mcp-oauth.json` in the
+  auth directory, not in setup.json. Servers without dynamic registration
+  take `oauth_client_id` and `oauth_client_secret`.
+- **MCP resources and prompts.** The assistant lists and reads the resources
+  of connected MCP servers with the read-only `list_mcp_resources` and
+  `read_mcp_resource`. `/prompts` sends a server's prompt, its arguments
+  filled in a form, as your message.
+- **MCP tools load on demand.** When the MCP tools' definitions would take
+  more than 10% of the model's context window
+  (`modules.mcp.tool_search_percent`), a run gets them by name with a
+  one-line description and loads the ones it needs with `tool_search`. A
+  loaded tool is appended to the tool list, so the prompt cache misses once,
+  and stays loaded for the session's later runs; approvals, rules and plan
+  mode treat it like any tool.
+
+### Upgrade notes
+
+- setup.json may now hold `headers`, `bearer_token_env`, `oauth_client_id`
+  and `oauth_client_secret` on MCP servers and `modules.mcp.tool_search_percent`.
+  An older binary refuses a setup.json with any of them set ("unknown keys");
+  remove them before downgrading. OAuth tokens in `mcp-oauth.json` are
+  ignored by older binaries.
 
 ## v0.2.4
 

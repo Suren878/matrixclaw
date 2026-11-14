@@ -48,6 +48,7 @@ func ToolResultMessage(id, sessionID, runID, callID, name string, result tools.R
 			Metadata:   metadata,
 			Status:     string(ToolResultStatus(result)),
 			OutputPath: result.OutputPath,
+			Load:       result.Load,
 		},
 	}}
 	for _, image := range result.Images {

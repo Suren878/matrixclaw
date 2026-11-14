@@ -21,6 +21,9 @@ func (s *Service) UpdateMCPConfig(update MCPConfigUpdate) (MCPConfig, error) {
 		if update.Enabled != nil {
 			cfg.Enabled = *update.Enabled
 		}
+		if update.ToolSearchPercent != nil {
+			cfg.ToolSearchPercent = *update.ToolSearchPercent
+		}
 		return nil
 	})
 }
@@ -72,6 +75,10 @@ func normalizeMCPServerForCreate(server MCPServerConfig) MCPServerConfig {
 	}
 	server.Args = textutil.NonBlank(server.Args...)
 	server.Env = trimStringMap(server.Env)
+	server.Headers = normalizeMCPHeaders(server.Headers)
+	server.BearerTokenEnv = strings.TrimSpace(server.BearerTokenEnv)
+	server.OAuthClientID = strings.TrimSpace(server.OAuthClientID)
+	server.OAuthClientSecret = strings.TrimSpace(server.OAuthClientSecret)
 	return server
 }
 
@@ -102,6 +109,18 @@ func (s *Service) UpdateMCPServer(serverID string, update MCPServerUpdate) (MCPC
 			}
 			if update.Endpoint != nil {
 				cfg.Servers[i].Endpoint = *update.Endpoint
+			}
+			if update.Headers != nil {
+				cfg.Servers[i].Headers = mergeMCPHeaders(cfg.Servers[i].Headers, update.Headers)
+			}
+			if update.BearerTokenEnv != nil {
+				cfg.Servers[i].BearerTokenEnv = *update.BearerTokenEnv
+			}
+			if update.OAuthClientID != nil {
+				cfg.Servers[i].OAuthClientID = *update.OAuthClientID
+			}
+			if update.OAuthClientSecret != nil {
+				cfg.Servers[i].OAuthClientSecret = *update.OAuthClientSecret
 			}
 			if update.ToolPrefix != nil {
 				cfg.Servers[i].ToolPrefix = *update.ToolPrefix

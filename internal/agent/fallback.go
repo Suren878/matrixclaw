@@ -50,7 +50,7 @@ func (r *run) fallBack(ctx context.Context, gen generation, err error) (bool, er
 	case !ToolUseAllowed(next.Model):
 		r.tools = nil
 	case r.tools == nil:
-		r.tools = toolDefinitions(r.Tools.Specs(ctx))
+		r.offerTools(r.Tools.Specs(ctx), nil)
 	}
 	r.Journal.RecordStep(ctx, Step{RunID: r.task.RunID, Model: model, Provider: provider, StopReason: FallbackStopReason})
 	if err := r.dropPartial(ctx, gen, "Generation failed; the run moved on to "+next.Label+"."); err != nil {

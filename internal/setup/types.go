@@ -170,46 +170,123 @@ func (c SkillsConfig) IsReviewEnabled() bool {
 type MCPConfig struct {
 	Enabled bool              `json:"enabled,omitempty"`
 	Servers []MCPServerConfig `json:"servers,omitempty"`
+	// ToolSearchPercent is the share of the context window, in percent, the
+	// MCP tools' definitions may take before runs get them by name only and
+	// load them with tool_search; 0 keeps the default of 10, 100 never defers.
+	ToolSearchPercent int `json:"tool_search_percent,omitempty"`
 }
 
 type MCPConfigResponse struct {
 	Config  MCPConfig `json:"config"`
 	Enabled bool      `json:"enabled"`
 	Status  string    `json:"status"`
+	// SignIn is, by server id, whether the daemon holds OAuth tokens for an
+	// http server ("signed_in") or the server refused it for want of them
+	// ("required").
+	SignIn map[string]string `json:"sign_in,omitempty"`
+}
+
+// MCPPrompt is a prompt template a connected server offers.
+type MCPPrompt struct {
+	Server      string              `json:"server"`
+	Name        string              `json:"name"`
+	Title       string              `json:"title,omitempty"`
+	Description string              `json:"description,omitempty"`
+	Arguments   []MCPPromptArgument `json:"arguments,omitempty"`
+}
+
+type MCPPromptArgument struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+type MCPPromptsResponse struct {
+	Prompts []MCPPrompt `json:"prompts"`
+}
+
+// MCPPromptRequest fills a prompt's arguments; MCPPromptResponse is the text
+// it renders to.
+type MCPPromptRequest struct {
+	Arguments map[string]string `json:"arguments,omitempty"`
+}
+
+type MCPPromptResponse struct {
+	Text string `json:"text"`
+}
+
+// Sign-in states of MCPConfigResponse.SignIn.
+const (
+	MCPSignedIn       = "signed_in"
+	MCPSignInRequired = "required"
+)
+
+// MCPSignInResponse starts an OAuth sign-in: the user opens URL; the browser
+// ends on RedirectURL, which the user pastes back when it cannot reach the daemon.
+type MCPSignInResponse struct {
+	URL         string `json:"url"`
+	RedirectURL string `json:"redirect_url"`
+}
+
+// MCPSignInCompleteRequest is the address the browser ended on after approving.
+type MCPSignInCompleteRequest struct {
+	CallbackURL string `json:"callback_url"`
+}
+
+// MCPSignInCompleteResponse names the server signed in.
+type MCPSignInCompleteResponse struct {
+	ServerID string `json:"server_id"`
 }
 
 type MCPConfigUpdate struct {
-	Enabled *bool `json:"enabled,omitempty"`
+	Enabled           *bool `json:"enabled,omitempty"`
+	ToolSearchPercent *int  `json:"tool_search_percent,omitempty"`
 }
 
 type MCPServerCreateRequest struct {
 	Server MCPServerConfig `json:"server"`
 }
 
+// MCPServerUpdate changes the fields it sets. Headers are merged: a header
+// with an empty value is removed.
 type MCPServerUpdate struct {
-	Name           *string  `json:"name,omitempty"`
-	Enabled        *bool    `json:"enabled,omitempty"`
-	Transport      *string  `json:"transport,omitempty"`
-	Command        *string  `json:"command,omitempty"`
-	Args           []string `json:"args,omitempty"`
-	Endpoint       *string  `json:"endpoint,omitempty"`
-	ToolPrefix     *string  `json:"tool_prefix,omitempty"`
-	ReadOnly       *bool    `json:"read_only,omitempty"`
-	TimeoutSeconds *int     `json:"timeout_seconds,omitempty"`
+	Name              *string           `json:"name,omitempty"`
+	Enabled           *bool             `json:"enabled,omitempty"`
+	Transport         *string           `json:"transport,omitempty"`
+	Command           *string           `json:"command,omitempty"`
+	Args              []string          `json:"args,omitempty"`
+	Endpoint          *string           `json:"endpoint,omitempty"`
+	Headers           map[string]string `json:"headers,omitempty"`
+	BearerTokenEnv    *string           `json:"bearer_token_env,omitempty"`
+	OAuthClientID     *string           `json:"oauth_client_id,omitempty"`
+	OAuthClientSecret *string           `json:"oauth_client_secret,omitempty"`
+	ToolPrefix        *string           `json:"tool_prefix,omitempty"`
+	ReadOnly          *bool             `json:"read_only,omitempty"`
+	TimeoutSeconds    *int              `json:"timeout_seconds,omitempty"`
 }
 
 type MCPServerConfig struct {
-	ID             string            `json:"id"`
-	Name           string            `json:"name,omitempty"`
-	Enabled        bool              `json:"enabled,omitempty"`
-	Transport      string            `json:"transport,omitempty"`
-	Command        string            `json:"command,omitempty"`
-	Args           []string          `json:"args,omitempty"`
-	Env            map[string]string `json:"env,omitempty"`
-	Endpoint       string            `json:"endpoint,omitempty"`
-	ToolPrefix     string            `json:"tool_prefix,omitempty"`
-	ReadOnly       bool              `json:"read_only,omitempty"`
-	TimeoutSeconds int               `json:"timeout_seconds,omitempty"`
+	ID        string            `json:"id"`
+	Name      string            `json:"name,omitempty"`
+	Enabled   bool              `json:"enabled,omitempty"`
+	Transport string            `json:"transport,omitempty"`
+	Command   string            `json:"command,omitempty"`
+	Args      []string          `json:"args,omitempty"`
+	Env       map[string]string `json:"env,omitempty"`
+	Endpoint  string            `json:"endpoint,omitempty"`
+	// Headers go with every request to an http server; their values are
+	// secrets, shown to clients only masked.
+	Headers map[string]string `json:"headers,omitempty"`
+	// BearerTokenEnv names the variable holding a token an http server gets
+	// as "Authorization: Bearer <token>".
+	BearerTokenEnv string `json:"bearer_token_env,omitempty"`
+	// OAuthClientID and OAuthClientSecret are a client registered by hand with
+	// the server's authorization server; the secret is shown only masked.
+	OAuthClientID     string `json:"oauth_client_id,omitempty"`
+	OAuthClientSecret string `json:"oauth_client_secret,omitempty"`
+	ToolPrefix        string `json:"tool_prefix,omitempty"`
+	ReadOnly          bool   `json:"read_only,omitempty"`
+	TimeoutSeconds    int    `json:"timeout_seconds,omitempty"`
 }
 
 type BrowserConfig struct {

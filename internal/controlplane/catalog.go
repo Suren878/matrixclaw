@@ -19,6 +19,7 @@ const (
 	CommandMemory      CommandID = "memory"
 	CommandSearch      CommandID = "search"
 	CommandSkills      CommandID = "skills"
+	CommandPrompts     CommandID = "prompts"
 	CommandModules     CommandID = "modules"
 	CommandRemind      CommandID = "remind"
 	CommandTasks       CommandID = "tasks"
@@ -60,6 +61,7 @@ var commandCatalog = []CommandSpec{
 	{ID: CommandMemory, Command: "/memory", Title: "Memory", Menu: true, Public: true},
 	{ID: CommandSearch, Command: "/search", Title: "Search history", Public: true},
 	{ID: CommandSkills, Command: "/skills", Title: "Session skills", Menu: true, Public: true},
+	{ID: CommandPrompts, Command: "/prompts", Title: "MCP prompts", Public: true},
 	{ID: CommandModules, Command: "/modules", Title: "Modules", Menu: true, Public: true},
 	{ID: CommandRemind, Command: "/remind", Title: "Reminder", Public: true},
 	{ID: CommandTasks, Command: "/tasks", Title: "Tasks", Menu: true, Public: true},
@@ -99,6 +101,7 @@ const (
 	PickerStorageCleanup  PickerKind = "storage_cleanup"
 	PickerStorageTempFile PickerKind = "storage_temp_file"
 	PickerSessionSkills   PickerKind = "session_skills"
+	PickerMCPPrompts      PickerKind = "mcp_prompts"
 	PickerSessionSkill    PickerKind = "session_skill"
 	PickerSkills          PickerKind = "skills"
 	PickerSkillsSection   PickerKind = "skills_section"

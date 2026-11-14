@@ -90,7 +90,7 @@ func (e *Engine) Run(ctx context.Context, task Task) (outcome Outcome, err error
 		r.useFallback(task.Fallbacks[r.state.Fallbacks-1])
 	}
 	if ToolUseAllowed(r.task.Model) {
-		r.tools = toolDefinitions(e.cfg.Tools.Specs(ctx))
+		r.offerTools(e.cfg.Tools.Specs(ctx), window.Messages)
 	}
 	if task.Recovering {
 		if err := r.recover(ctx); err != nil {
@@ -132,10 +132,11 @@ type run struct {
 	anchor     *promptAnchor
 	requestSeq int64
 	// system and tools are built once, so every request of the run shares one
-	// prefix.
-	system string
-	tools  []providers.ToolDefinition
-	images *agentcontext.ImageCache
+	// prefix; a deferred tool's definition joins tools when a result loads it.
+	system   string
+	tools    []providers.ToolDefinition
+	deferred map[string]providers.ToolDefinition
+	images   *agentcontext.ImageCache
 }
 
 func (e *Engine) newRun(task Task, window Window) *run {

@@ -55,7 +55,7 @@ flowchart LR
 | `internal/providers` | provider adapters (`ai/*`), catalog, model metadata, wire quirks |
 | `internal/sessionllm` | the provider runtimes sessions pick from |
 | `internal/externalagents` | external agent registry, adapters (`claudecode`, `codexapp`) and the reply builder (`reply`) |
-| `internal/mcp` | MCP client and the `matrixclaw mcp serve` stdio server |
+| `internal/mcp` | MCP client (headers, OAuth sign-in and its token store) and the `matrixclaw mcp serve` stdio server; `mcptest` serves MCP and OAuth servers for tests |
 | `internal/automation` | reminders and scheduled AI tasks; each job keeps its client's capabilities and delivery address |
 | `internal/skills` | skills library: skill directories, their rows in the store's schema, install (local, plugin, Hermes tree, GitHub clone), the `skill_*` tools |
 | `internal/setup` | typed `setup.json`, provider config, service files |
@@ -86,7 +86,9 @@ servers and closes external agents and modules.
   and then only with an API token.
 - Auth: `Authorization: Bearer <token>` (constant-time compare). The token is
   `daemon.api_token` in setup.json (setup generates it) or
-  `MATRIXCLAW_API_TOKEN`. `GET /v1/health` is open.
+  `MATRIXCLAW_API_TOKEN`. `GET /v1/health` is open, and so is
+  `GET /v1/mcp/oauth/callback`, where a browser returns from an MCP server's
+  sign-in: only the random state of a sign-in in progress makes it act.
 - Roles: a client asserts who it acts for in `X-Matrixclaw-Role` (`owner`,
   `member`, `guest`; absent means owner). Every caller holds the token, so the
   daemon trusts the header as it trusts the token. Telegram sets it from the
@@ -269,6 +271,14 @@ the phase, so a parked or restarted run keeps it. How a step can go wrong:
   once; a cut tool step runs its complete calls and tells the model a cut call
   was dropped. The fourth cut in a row turns the next step into the final turn (stop reason
   `budget_exhausted`).
+- **Tool list:** fixed when a run starts or resumes. Specs marked `Deferred`
+  (core marks the MCP tools when their definitions exceed
+  `modules.mcp.tool_search_percent` of the window, and then offers
+  `tool_search`) stay out of it until a result's `Load` names them; their
+  definitions are then appended, so the cached prefix changes once and only
+  at its end. The loaded set is read from the window's tool results
+  (`ToolResultPart.Load`) at every start, so resumes and the session's next
+  runs send the same list ([MCP.md](MCP.md#deferred-tools-and-tool_search)).
 - **Context:** old bulky results are elided at 60% of the usable window, and
   one tool round's results share 30% of it; at 80% the older history becomes
   a summary boundary that keeps the run's user messages verbatim. Every
@@ -519,7 +529,8 @@ provider and model.
 - `read`, `grep` and the file-changing tools refuse credential files: the
   places their owners register at daemon start with `tools.ProtectCredentials`
   (`setup`: setup.json and `daemon.env`; `openaicodex`: the auth directory and
-  the Codex CLI's auth.json; `claudecode`: the Claude Code login; the daemon:
+  the Codex CLI's auth.json; `claudecode`: the Claude Code login; `mcp`: the
+  MCP servers' OAuth tokens, `mcp-oauth.json`; the daemon:
   `hooks-trust.json`), everything
   inside them and their backups. A read-only call on a place where keys
   usually live (`tools.HoldsSecrets`: `~/.ssh`, `~/.aws`, ...) asks when no
@@ -686,6 +697,12 @@ Close() error
   the lock, stopped when deselected and on shutdown, and with `Pdeathsig` on
   Linux (one-shot commands get it through `procsup.Prepare`). The browser's
   Playwright MCP server is owned by its MCP session.
+- MCP (`internal/modules/mcp` over `internal/mcp`): one session per server,
+  reconnected when it stops. http servers send their `headers` and bearer
+  token, or the OAuth tokens of a sign-in (`/modules mcp`; tokens in
+  `mcp-oauth.json` in the auth directory, never in setup.json). Servers that
+  serve resources add `list_mcp_resources` and `read_mcp_resource`; prompts
+  are sent by the user with `/prompts`. See [MCP.md](MCP.md).
 - Realtime voice providers are `realtime.ProviderSpec`s with a codec over one
   websocket session engine.
 - Skills: installed skills land quarantined (disabled, under `quarantine/`)

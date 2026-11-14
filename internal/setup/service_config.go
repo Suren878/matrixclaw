@@ -50,6 +50,14 @@ func (cfg Config) Validate() error {
 			return errors.New("active provider is not configured")
 		}
 	}
+	if percent := cfg.Modules.MCP.ToolSearchPercent; percent < 0 || percent > 100 {
+		return fmt.Errorf("modules.mcp.tool_search_percent is %d, want 0 to 100", percent)
+	}
+	for i, server := range cfg.Modules.MCP.Servers {
+		if err := validateMCPServerAuth("modules.mcp.servers["+strconv.Itoa(i)+"]", server); err != nil {
+			return err
+		}
+	}
 	return validateFallbackModels(cfg)
 }
 

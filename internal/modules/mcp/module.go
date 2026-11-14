@@ -25,31 +25,28 @@ type ExtraServer func(setup.Config) (setup.MCPServerConfig, bool)
 
 type Module struct {
 	extra    ExtraServer
-	connect  func(context.Context, mcpbridge.ServerConfig) (session, error)
+	auth     *mcpbridge.OAuth
+	connect  func(context.Context, mcpbridge.ServerConfig) (*mcpbridge.Session, error)
 	mu       sync.RWMutex
 	enabled  bool
 	sessions map[string]connected
 	failed   map[string]string
 }
 
-type session interface {
-	Name() string
-	Tools() []tools.Executor
-	Alive() bool
-	Close() error
-}
-
 type connected struct {
 	config  mcpbridge.ServerConfig
-	session session
+	session *mcpbridge.Session
 	tools   []tools.Executor
 }
 
-func New(extra ExtraServer) *Module {
+// New serves the configured servers and extra's; auth keeps their OAuth
+// sign-ins.
+func New(extra ExtraServer, auth *mcpbridge.OAuth) *Module {
 	return &Module{
 		extra: extra,
-		connect: func(ctx context.Context, cfg mcpbridge.ServerConfig) (session, error) {
-			return mcpbridge.Connect(ctx, cfg)
+		auth:  auth,
+		connect: func(ctx context.Context, cfg mcpbridge.ServerConfig) (*mcpbridge.Session, error) {
+			return mcpbridge.Connect(ctx, cfg, auth)
 		},
 		sessions: map[string]connected{},
 		failed:   map[string]string{},
@@ -139,25 +136,32 @@ func wantedServers(cfg setup.Config, extra ExtraServer) []mcpbridge.ServerConfig
 	environ := setup.ChildEnvironment(cfg, os.Environ())
 	out := []mcpbridge.ServerConfig{}
 	for _, server := range servers {
-		if !server.Enabled {
-			continue
+		if server.Enabled {
+			out = append(out, bridgeConfig(server, environ))
 		}
-		out = append(out, mcpbridge.ServerConfig{
-			ID:         server.ID,
-			Name:       server.Name,
-			Enabled:    server.Enabled,
-			Transport:  server.Transport,
-			Command:    server.Command,
-			Args:       slices.Clone(server.Args),
-			Env:        maps.Clone(server.Env),
-			Environ:    environ,
-			Endpoint:   server.Endpoint,
-			ToolPrefix: server.ToolPrefix,
-			ReadOnly:   server.ReadOnly,
-			Timeout:    time.Duration(server.TimeoutSeconds) * time.Second,
-		})
 	}
 	return mcpbridge.NormalizeConfig(mcpbridge.Config{Enabled: true, Servers: out}).Servers
+}
+
+func bridgeConfig(server setup.MCPServerConfig, environ []string) mcpbridge.ServerConfig {
+	return mcpbridge.ServerConfig{
+		ID:                server.ID,
+		Name:              server.Name,
+		Enabled:           server.Enabled,
+		Transport:         server.Transport,
+		Command:           server.Command,
+		Args:              slices.Clone(server.Args),
+		Env:               maps.Clone(server.Env),
+		Environ:           environ,
+		Endpoint:          server.Endpoint,
+		Headers:           maps.Clone(server.Headers),
+		BearerTokenEnv:    server.BearerTokenEnv,
+		OAuthClientID:     server.OAuthClientID,
+		OAuthClientSecret: server.OAuthClientSecret,
+		ToolPrefix:        server.ToolPrefix,
+		ReadOnly:          server.ReadOnly,
+		Timeout:           time.Duration(server.TimeoutSeconds) * time.Second,
+	}
 }
 
 // connectedServers are the sessions sorted by server id.
@@ -169,12 +173,18 @@ func (m *Module) connectedServers() []connected {
 	return out
 }
 
+// Tools are the servers' tools, then the resource tools when a server
+// serves resources.
 func (m *Module) Tools() []tools.Executor {
 	out := []tools.Executor{}
+	var readers []*mcpbridge.Session
 	for _, conn := range m.connectedServers() {
 		out = append(out, conn.tools...)
+		if conn.session.ServesResources() {
+			readers = append(readers, conn.session)
+		}
 	}
-	return out
+	return append(out, mcpbridge.ResourceTools(readers)...)
 }
 
 func (m *Module) Status(context.Context) modules.Status {

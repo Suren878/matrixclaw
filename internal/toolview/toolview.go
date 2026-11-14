@@ -62,6 +62,9 @@ var specs = map[string]spec{
 		return strings.Join(strings.Fields(Value(params, "operation")+" "+at+" "+Value(params, "query")), " ")
 	}},
 	"exit_plan_mode":           {title: "Plan", verb: "Presenting the plan", primary: []string{"plan"}},
+	"tool_search":              {title: "Tool Search", verb: "Loading tools", primary: []string{"query", "names"}},
+	"list_mcp_resources":       {title: "MCP Resources", verb: "Listing resources", primary: []string{"server"}},
+	"read_mcp_resource":        {title: "MCP Resource", verb: "Reading resource", primary: []string{"uri"}, extra: []string{"server"}},
 	"glob":                     {title: "Glob", verb: "Searching files", primary: []string{"pattern"}, extra: []string{"path"}},
 	"grep":                     {title: "Grep", verb: "Searching files", primary: []string{"pattern"}, extra: []string{"path", "include", "literal_text"}},
 	"ls":                       {title: "List", verb: "Listing files", detail: func(params map[string]any) string { return cmp.Or(Value(params, "path"), ".") }},

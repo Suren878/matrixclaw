@@ -79,14 +79,15 @@ func loadBootstrap() (bootstrapConfig, error) {
 			return bootstrapConfig{}, fmt.Errorf("load setup config %s: %w", service.Path(), err)
 		}
 		cfg.Tuning = core.Tuning{
-			Budgets:          budgets,
-			CompactProvider:  setupCfg.Daemon.CompactModel.Provider,
-			CompactModel:     setupCfg.Daemon.CompactModel.Model,
-			Fallbacks:        fallbackModelsFromSetup(setupCfg.FallbackModels),
-			WindowCap:        setupCfg.Daemon.ContextWindowCap,
-			ModelConcurrency: setupCfg.Daemon.ModelConcurrency,
-			BackgroundTasks:  setupCfg.Daemon.BackgroundTasks,
-			BackgroundAgents: setupCfg.Daemon.BackgroundAgents,
+			Budgets:           budgets,
+			CompactProvider:   setupCfg.Daemon.CompactModel.Provider,
+			CompactModel:      setupCfg.Daemon.CompactModel.Model,
+			Fallbacks:         fallbackModelsFromSetup(setupCfg.FallbackModels),
+			WindowCap:         setupCfg.Daemon.ContextWindowCap,
+			ModelConcurrency:  setupCfg.Daemon.ModelConcurrency,
+			BackgroundTasks:   setupCfg.Daemon.BackgroundTasks,
+			BackgroundAgents:  setupCfg.Daemon.BackgroundAgents,
+			ToolSearchPercent: setupCfg.Modules.MCP.ToolSearchPercent,
 		}
 
 		if err := setup.ImportDaemonEnvironmentFile(service.Path(), setupCfg); err != nil {

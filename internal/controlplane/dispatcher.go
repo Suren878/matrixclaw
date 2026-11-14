@@ -110,6 +110,8 @@ func (d *Dispatcher) run(ctx context.Context, r Route) (Result, error) {
 		return d.handleSearch(ctx, r)
 	case CommandSkills:
 		return d.handleSessionSkills(ctx, r)
+	case CommandPrompts:
+		return d.handlePrompts(ctx, r)
 	case CommandModules:
 		return d.handleModules(ctx, r)
 	case CommandRemind:

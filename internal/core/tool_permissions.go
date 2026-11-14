@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/Suren878/matrixclaw/internal/hooks"
 	"github.com/Suren878/matrixclaw/internal/permission"
@@ -222,7 +221,7 @@ func (c *Core) permissionRules(ctx context.Context, session Session) ([]permissi
 // (its subject names server and tool) and multiedit shares the rules of edit.
 func permissionTool(spec tools.Spec) string {
 	switch {
-	case strings.HasPrefix(spec.Namespace, "mcp."):
+	case spec.IsMCP():
 		return "mcp"
 	case spec.ID == "multiedit":
 		return "edit"

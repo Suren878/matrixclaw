@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/Suren878/matrixclaw/internal/permission"
@@ -40,6 +41,15 @@ type Spec struct {
 	Namespace       string          `json:"namespace,omitempty"`
 	Category        Category        `json:"category,omitempty"`
 	InputJSONSchema json.RawMessage `json:"input_json_schema,omitempty"`
+	// Deferred keeps the tool out of the run's requests until a result loads
+	// it (Result.Load); it is callable like any other tool all the same.
+	Deferred bool `json:"deferred,omitempty"`
+}
+
+// IsMCP reports whether the tool comes from an MCP server: its namespace is
+// "mcp.<server>" (or "mcp.resources" for the resource tools).
+func (s Spec) IsMCP() bool {
+	return strings.HasPrefix(s.Namespace, "mcp.")
 }
 
 type Call struct {
@@ -107,6 +117,9 @@ type Result struct {
 	// Waiting marks a result that only reports a task still running after the
 	// call waited for it; the no-progress guard skips it.
 	Waiting bool `json:"waiting,omitempty"`
+	// Load names deferred tools whose definitions the run's requests carry
+	// from now on.
+	Load []string `json:"load,omitempty"`
 }
 
 // Await is what a run waits for: any of TaskIDs, or any background task of its
