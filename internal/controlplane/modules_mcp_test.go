@@ -111,3 +111,28 @@ func TestMCPServersNamedLikeVerbsOpen(t *testing.T) {
 		t.Fatalf("opened %d servers of %+v", opened, list.Items)
 	}
 }
+
+func TestMCPHeaderIsSetAsASecretAndShownMasked(t *testing.T) {
+	daemon, service := mcpDaemon(t)
+	daemon.run("/modules mcp create docs")
+	daemon.answer(daemon.run("/modules mcp set docs transport http"), "https://docs.example/mcp")
+
+	asked := screenOf[PromptData](t, daemon.run("/modules mcp field docs headers"))
+	if !asked.Sensitive {
+		t.Fatalf("header prompt = %+v", asked)
+	}
+	form := screenOf[FormData](t, daemon.answer(Result{Screen: asked}, "authorization: Bearer tok_secret1234"))
+	cfg, _ := service.Load()
+	if got := cfg.Modules.MCP.Servers[0].Headers; got["Authorization"] != "Bearer tok_secret1234" {
+		t.Fatalf("headers = %v", got)
+	}
+	for _, field := range form.Fields {
+		if field.ID == "headers" && field.Value != "Authorization: ****1234" {
+			t.Fatalf("headers field = %q", field.Value)
+		}
+	}
+	daemon.answer(daemon.run("/modules mcp field docs headers"), "Authorization:")
+	if cfg, _ := service.Load(); len(cfg.Modules.MCP.Servers[0].Headers) != 0 {
+		t.Fatalf("headers after removal = %v", cfg.Modules.MCP.Servers[0].Headers)
+	}
+}

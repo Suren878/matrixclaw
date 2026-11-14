@@ -59,6 +59,8 @@ Or edit `setup.json` directly:
 | `command`, `args` | Program and arguments of a stdio server. |
 | `env` | Extra environment variables for a stdio server. It also inherits the daemon's environment without API key variables and `MATRIXCLAW_*`; name a key here to pass it. Not editable from `/modules`. |
 | `endpoint` | URL of an http server. |
+| `headers` | Headers sent with every request to an http server, such as `{"Authorization": "Bearer ..."}`. Values are secrets: every client, the owner's included, sees them masked. Names are stored in canonical form; the transport's own headers (`Content-Type`, `Accept`, `Mcp-Session-Id`, ...) are refused. |
+| `bearer_token_env` | Variable holding a token an http server gets as `Authorization: Bearer <token>`; read when the server connects. It is kept in `daemon.env` like provider keys and hidden from commands and stdio servers. Set it or an `Authorization` header, not both. |
 | `tool_prefix` | Prefix of the tool IDs; defaults to the ID. Must be unique. |
 | `read_only` | Treat every tool of this server as read-only (no approval). |
 | `timeout_seconds` | Connect timeout (default 15 s) and per-call timeout (default 2 min). Servers added from `/modules` get 30. |

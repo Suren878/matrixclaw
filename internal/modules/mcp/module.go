@@ -143,18 +143,20 @@ func wantedServers(cfg setup.Config, extra ExtraServer) []mcpbridge.ServerConfig
 			continue
 		}
 		out = append(out, mcpbridge.ServerConfig{
-			ID:         server.ID,
-			Name:       server.Name,
-			Enabled:    server.Enabled,
-			Transport:  server.Transport,
-			Command:    server.Command,
-			Args:       slices.Clone(server.Args),
-			Env:        maps.Clone(server.Env),
-			Environ:    environ,
-			Endpoint:   server.Endpoint,
-			ToolPrefix: server.ToolPrefix,
-			ReadOnly:   server.ReadOnly,
-			Timeout:    time.Duration(server.TimeoutSeconds) * time.Second,
+			ID:             server.ID,
+			Name:           server.Name,
+			Enabled:        server.Enabled,
+			Transport:      server.Transport,
+			Command:        server.Command,
+			Args:           slices.Clone(server.Args),
+			Env:            maps.Clone(server.Env),
+			Environ:        environ,
+			Endpoint:       server.Endpoint,
+			Headers:        maps.Clone(server.Headers),
+			BearerTokenEnv: server.BearerTokenEnv,
+			ToolPrefix:     server.ToolPrefix,
+			ReadOnly:       server.ReadOnly,
+			Timeout:        time.Duration(server.TimeoutSeconds) * time.Second,
 		})
 	}
 	return mcpbridge.NormalizeConfig(mcpbridge.Config{Enabled: true, Servers: out}).Servers

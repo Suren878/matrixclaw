@@ -14,22 +14,29 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if roleOf(r) != core.RoleOwner {
-		cfg.Servers = slices.Clone(cfg.Servers)
-		for i := range cfg.Servers {
-			cfg.Servers[i].Env = maskedEnv(cfg.Servers[i].Env)
-		}
-	}
-	s.writeMCPConfigResponse(w, cfg)
+	s.writeMCPConfigResponse(w, r, cfg)
 }
 
-// maskedEnv keeps the names of an MCP server's env and hides the values.
-func maskedEnv(env map[string]string) map[string]string {
-	if env == nil {
+// mcpConfigView is cfg as a client in role sees it: header values masked,
+// and for anyone but the owner the env values too.
+func mcpConfigView(cfg setup.MCPConfig, role core.Role) setup.MCPConfig {
+	cfg.Servers = slices.Clone(cfg.Servers)
+	for i := range cfg.Servers {
+		cfg.Servers[i].Headers = maskedValues(cfg.Servers[i].Headers)
+		if role != core.RoleOwner {
+			cfg.Servers[i].Env = maskedValues(cfg.Servers[i].Env)
+		}
+	}
+	return cfg
+}
+
+// maskedValues keeps the names and hides the values.
+func maskedValues(values map[string]string) map[string]string {
+	if values == nil {
 		return nil
 	}
-	out := make(map[string]string, len(env))
-	for name, value := range env {
+	out := make(map[string]string, len(values))
+	for name, value := range values {
 		out[name] = setup.MaskSecret(value)
 	}
 	return out
@@ -84,9 +91,9 @@ func (s *Server) handleMCPServerDelete(w http.ResponseWriter, r *http.Request) {
 	s.writeAppliedMCPConfig(w, r, cfg)
 }
 
-func (s *Server) writeMCPConfigResponse(w http.ResponseWriter, cfg setup.MCPConfig) {
+func (s *Server) writeMCPConfigResponse(w http.ResponseWriter, r *http.Request, cfg setup.MCPConfig) {
 	writeJSON(w, http.StatusOK, setup.MCPConfigResponse{
-		Config:  cfg,
+		Config:  mcpConfigView(cfg, roleOf(r)),
 		Enabled: cfg.Enabled,
 		Status:  setup.MCPConfigStatus(cfg),
 	})
@@ -98,5 +105,5 @@ func (s *Server) writeAppliedMCPConfig(w http.ResponseWriter, r *http.Request, c
 	if !s.reload(w, r.Context()) {
 		return
 	}
-	s.writeMCPConfigResponse(w, cfg)
+	s.writeMCPConfigResponse(w, r, cfg)
 }

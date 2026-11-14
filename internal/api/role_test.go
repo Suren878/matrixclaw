@@ -151,18 +151,26 @@ func TestOnlyTheOwnerRunsToolsOrVoiceInAnUnattendedSession(t *testing.T) {
 	}
 }
 
-func TestMCPEnvIsMaskedForAllButTheOwner(t *testing.T) {
+func TestMCPEnvIsMaskedForAllButTheOwnerAndHeadersForEveryone(t *testing.T) {
 	store := setup.NewFileStore(filepath.Join(t.TempDir(), "setup.json"))
-	cfg := setup.Config{Version: setup.CurrentVersion, Modules: setup.ModulesConfig{MCP: setup.MCPConfig{Servers: []setup.MCPServerConfig{{ID: "gh", Command: "gh-mcp", Env: map[string]string{"TOKEN": "ghp_secret1234"}}}}}}
+	cfg := setup.Config{Version: setup.CurrentVersion, Modules: setup.ModulesConfig{MCP: setup.MCPConfig{Servers: []setup.MCPServerConfig{
+		{ID: "gh", Command: "gh-mcp", Env: map[string]string{"TOKEN": "ghp_secret1234"}},
+		{ID: "docs", Transport: "http", Endpoint: "https://docs.example/mcp", Headers: map[string]string{"Authorization": "Bearer hdr_secret5678"}},
+	}}}}
 	if err := store.Save(cfg); err != nil {
 		t.Fatal(err)
 	}
-	server := New(Deps{Setup: setup.NewService(store)})
+	server := New(Deps{Setup: setup.NewService(store), Reload: func(context.Context) error { return nil }})
 	if got := serveAs(server, core.RoleMember, "GET", "/v1/modules/mcp", ""); got.Code != http.StatusOK || strings.Contains(got.Body.String(), "ghp_secret") {
 		t.Fatalf("member mcp config: status %d %s", got.Code, got.Body.String())
 	}
-	if got := serveAs(server, core.RoleOwner, "GET", "/v1/modules/mcp", ""); !strings.Contains(got.Body.String(), "ghp_secret1234") {
-		t.Fatalf("owner mcp config: %s", got.Body.String())
+	got := serveAs(server, core.RoleOwner, "GET", "/v1/modules/mcp", "")
+	if body := got.Body.String(); !strings.Contains(body, "ghp_secret1234") || strings.Contains(body, "hdr_secret") || !strings.Contains(body, "****5678") {
+		t.Fatalf("owner mcp config: %s", body)
+	}
+	updated := serveAs(server, core.RoleOwner, "PATCH", "/v1/modules/mcp/docs/server", `{"headers":{"X-Team":"team_secret9999"}}`)
+	if body := updated.Body.String(); updated.Code != http.StatusOK || strings.Contains(body, "secret5678") || strings.Contains(body, "team_secret") {
+		t.Fatalf("owner mcp update: status %d %s", updated.Code, body)
 	}
 }
 

@@ -27,11 +27,15 @@ type ServerConfig struct {
 	Env       map[string]string
 	// Environ is the environment of a stdio server before Env; nil inherits
 	// the daemon's.
-	Environ    []string
-	Endpoint   string
-	ToolPrefix string
-	ReadOnly   bool
-	Timeout    time.Duration
+	Environ  []string
+	Endpoint string
+	// Headers go with every request to an http server; BearerTokenEnv names
+	// the variable whose value it gets as a bearer token.
+	Headers        map[string]string
+	BearerTokenEnv string
+	ToolPrefix     string
+	ReadOnly       bool
+	Timeout        time.Duration
 }
 
 func NormalizeConfig(cfg Config) Config {

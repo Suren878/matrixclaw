@@ -53,7 +53,11 @@ func dial(ctx context.Context, cfg ServerConfig) (*sdk.ClientSession, <-chan str
 		Name:    "matrixclaw",
 		Version: "1.0.0",
 	}, &sdk.ClientOptions{Capabilities: &sdk.ClientCapabilities{}})
-	conn, err := client.Connect(connectCtx, serverTransport(cfg), nil)
+	transport, err := serverTransport(cfg)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	conn, err := client.Connect(connectCtx, transport, nil)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("mcp: connect %s: %w", textutil.FirstNonEmpty(cfg.Name, cfg.ID), err)
 	}
@@ -132,9 +136,9 @@ func (s *Session) callTool(ctx context.Context, params *sdk.CallToolParams) (*sd
 	return conn.CallTool(ctx, params)
 }
 
-func serverTransport(cfg ServerConfig) sdk.Transport {
+func serverTransport(cfg ServerConfig) (sdk.Transport, error) {
 	if cfg.Transport == TransportHTTP {
-		return &sdk.StreamableClientTransport{Endpoint: cfg.Endpoint}
+		return httpTransport(cfg)
 	}
 	cmd := exec.Command(cfg.Command, cfg.Args...)
 	environ := cfg.Environ
@@ -143,7 +147,7 @@ func serverTransport(cfg ServerConfig) sdk.Transport {
 	}
 	cmd.Env = append(slices.Clone(environ), envPairs(cfg.Env)...)
 	procsup.Prepare(cmd)
-	return &sdk.CommandTransport{Command: cmd}
+	return &sdk.CommandTransport{Command: cmd}, nil
 }
 
 func envPairs(values map[string]string) []string {

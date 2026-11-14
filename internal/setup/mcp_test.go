@@ -1,6 +1,8 @@
 package setup
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -55,5 +57,53 @@ func TestMCPToolPrefixMustBeFreeAndNotBrowser(t *testing.T) {
 	}
 	if servers := cfg.Modules.MCP.Servers; len(servers) != 2 || servers[1].ToolPrefix != "docs" {
 		t.Fatalf("servers = %+v", servers)
+	}
+}
+
+func TestMCPHeadersAreCanonicalMergedAndChecked(t *testing.T) {
+	service, store := testService(t, Config{})
+	server := MCPServerConfig{ID: "docs", Transport: "http", Endpoint: "https://docs.example/mcp", Headers: map[string]string{"x-api-key": " k1 ", "authorization": "Bearer t"}}
+	if _, err := service.CreateMCPServer(server); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.UpdateMCPServer("docs", MCPServerUpdate{Headers: map[string]string{"Authorization": "", "X-Team": "core"}}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Modules.MCP.Servers[0].Headers; len(got) != 2 || got["X-Api-Key"] != "k1" || got["X-Team"] != "core" {
+		t.Fatalf("headers = %v", got)
+	}
+
+	for name, update := range map[string]MCPServerUpdate{
+		"reserved header":         {Headers: map[string]string{"Mcp-Session-Id": "x"}},
+		"newline in value":        {Headers: map[string]string{"X-Evil": "a\r\nHost: b"}},
+		"bad variable name":       {BearerTokenEnv: ptr("1TOKEN")},
+		"two authorization kinds": {Headers: map[string]string{"Authorization": "Bearer t"}, BearerTokenEnv: ptr("DOCS_TOKEN")},
+	} {
+		if _, err := service.UpdateMCPServer("docs", update); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestHandEditedNonCanonicalMCPHeaderFailsToLoad(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "setup.json")
+	raw := `{"version":4,"daemon":{"http_addr":"","db_path":"","autostart_on_boot":false},"clients":{"telegram":{"enabled":false}},` +
+		`"modules":{"mcp":{"servers":[{"id":"docs","transport":"http","endpoint":"https://d.example","headers":{"x-api-key":"k"}}]}}}`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewFileStore(path).Load(); err == nil || !strings.Contains(err.Error(), "X-Api-Key") {
+		t.Fatalf("load = %v", err)
+	}
+}
+
+func TestMCPBearerTokenVariableIsHiddenFromChildren(t *testing.T) {
+	cfg := Config{Modules: ModulesConfig{MCP: MCPConfig{Servers: []MCPServerConfig{{ID: "docs", BearerTokenEnv: "DOCS_TOKEN"}}}}}
+	if got := ChildEnvironment(cfg, []string{"PATH=/bin", "DOCS_TOKEN=secret"}); len(got) != 1 || got[0] != "PATH=/bin" {
+		t.Fatalf("ChildEnvironment = %q", got)
 	}
 }

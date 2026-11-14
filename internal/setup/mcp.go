@@ -72,6 +72,8 @@ func normalizeMCPServerForCreate(server MCPServerConfig) MCPServerConfig {
 	}
 	server.Args = textutil.NonBlank(server.Args...)
 	server.Env = trimStringMap(server.Env)
+	server.Headers = normalizeMCPHeaders(server.Headers)
+	server.BearerTokenEnv = strings.TrimSpace(server.BearerTokenEnv)
 	return server
 }
 
@@ -102,6 +104,12 @@ func (s *Service) UpdateMCPServer(serverID string, update MCPServerUpdate) (MCPC
 			}
 			if update.Endpoint != nil {
 				cfg.Servers[i].Endpoint = *update.Endpoint
+			}
+			if update.Headers != nil {
+				cfg.Servers[i].Headers = mergeMCPHeaders(cfg.Servers[i].Headers, update.Headers)
+			}
+			if update.BearerTokenEnv != nil {
+				cfg.Servers[i].BearerTokenEnv = *update.BearerTokenEnv
 			}
 			if update.ToolPrefix != nil {
 				cfg.Servers[i].ToolPrefix = *update.ToolPrefix

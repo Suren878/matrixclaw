@@ -2,6 +2,8 @@ package controlplane
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -188,6 +190,8 @@ func (d *Dispatcher) mcpServerEditForm(ctx context.Context, serverID string) (Re
 		{ID: "command", Label: "Command", Value: server.Command},
 		{ID: "args", Label: "Args", Value: strings.Join(server.Args, " ")},
 		{ID: "endpoint", Label: "Endpoint", Value: server.Endpoint},
+		{ID: "headers", Label: "Headers", Value: mcpHeadersText(server.Headers)},
+		{ID: "bearer_token_env", Label: "Bearer Token Env", Value: server.BearerTokenEnv},
 		{ID: "tool_prefix", Label: "Tool Prefix", Value: server.ToolPrefix},
 		{ID: "read_only", Label: "Read Only", Value: formatEnabled(server.ReadOnly)},
 		{ID: "timeout", Label: "Timeout Seconds", Value: formatInt(server.TimeoutSeconds)},
@@ -221,6 +225,7 @@ func (d *Dispatcher) mcpServerFieldPrompt(ctx context.Context, serverID string, 
 		Value:         value,
 		Submit:        mcpSet.command(server.ID, field),
 		CancelCommand: mcpEdit.command(server.ID),
+		Sensitive:     field == "headers",
 	}}, nil
 }
 
@@ -437,6 +442,10 @@ func mcpServerFieldPromptText(server setup.MCPServerConfig, field string) (title
 		return "MCP Args", strings.Join(server.Args, " "), "arg1 arg2"
 	case "endpoint":
 		return "MCP Endpoint", server.Endpoint, "http://127.0.0.1:3333"
+	case "headers":
+		return "MCP Header (Name: value; an empty value removes it)", "", "Authorization: Bearer ..."
+	case "bearer_token_env":
+		return "Bearer Token Variable", server.BearerTokenEnv, "GITHUB_TOKEN"
 	case "tool_prefix":
 		return "MCP Tool Prefix", server.ToolPrefix, server.ID
 	case "read_only":
@@ -459,6 +468,14 @@ func mcpServerUpdateForField(field string, value string) (setup.MCPServerUpdate,
 		return setup.MCPServerUpdate{Args: strings.Fields(value)}, true
 	case "endpoint":
 		return setup.MCPServerUpdate{Endpoint: &value}, true
+	case "headers":
+		name, headerValue, ok := strings.Cut(value, ":")
+		if !ok || strings.TrimSpace(name) == "" {
+			return setup.MCPServerUpdate{}, false
+		}
+		return setup.MCPServerUpdate{Headers: map[string]string{strings.TrimSpace(name): strings.TrimSpace(headerValue)}}, true
+	case "bearer_token_env":
+		return setup.MCPServerUpdate{BearerTokenEnv: &value}, true
 	case "tool_prefix":
 		return setup.MCPServerUpdate{ToolPrefix: &value}, true
 	case "read_only":
@@ -476,6 +493,15 @@ func mcpServerUpdateForField(field string, value string) (setup.MCPServerUpdate,
 	default:
 		return setup.MCPServerUpdate{}, false
 	}
+}
+
+// mcpHeadersText lists a server's header names with their masked values.
+func mcpHeadersText(headers map[string]string) string {
+	parts := make([]string, 0, len(headers))
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		parts = append(parts, name+": "+headers[name])
+	}
+	return strings.Join(parts, ", ")
 }
 
 func formatInt(value int) string {

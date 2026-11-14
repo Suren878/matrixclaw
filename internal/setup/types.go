@@ -182,30 +182,40 @@ type MCPServerCreateRequest struct {
 	Server MCPServerConfig `json:"server"`
 }
 
+// MCPServerUpdate changes the fields it sets. Headers are merged: a header
+// with an empty value is removed.
 type MCPServerUpdate struct {
-	Name           *string  `json:"name,omitempty"`
-	Enabled        *bool    `json:"enabled,omitempty"`
-	Transport      *string  `json:"transport,omitempty"`
-	Command        *string  `json:"command,omitempty"`
-	Args           []string `json:"args,omitempty"`
-	Endpoint       *string  `json:"endpoint,omitempty"`
-	ToolPrefix     *string  `json:"tool_prefix,omitempty"`
-	ReadOnly       *bool    `json:"read_only,omitempty"`
-	TimeoutSeconds *int     `json:"timeout_seconds,omitempty"`
+	Name           *string           `json:"name,omitempty"`
+	Enabled        *bool             `json:"enabled,omitempty"`
+	Transport      *string           `json:"transport,omitempty"`
+	Command        *string           `json:"command,omitempty"`
+	Args           []string          `json:"args,omitempty"`
+	Endpoint       *string           `json:"endpoint,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	BearerTokenEnv *string           `json:"bearer_token_env,omitempty"`
+	ToolPrefix     *string           `json:"tool_prefix,omitempty"`
+	ReadOnly       *bool             `json:"read_only,omitempty"`
+	TimeoutSeconds *int              `json:"timeout_seconds,omitempty"`
 }
 
 type MCPServerConfig struct {
-	ID             string            `json:"id"`
-	Name           string            `json:"name,omitempty"`
-	Enabled        bool              `json:"enabled,omitempty"`
-	Transport      string            `json:"transport,omitempty"`
-	Command        string            `json:"command,omitempty"`
-	Args           []string          `json:"args,omitempty"`
-	Env            map[string]string `json:"env,omitempty"`
-	Endpoint       string            `json:"endpoint,omitempty"`
-	ToolPrefix     string            `json:"tool_prefix,omitempty"`
-	ReadOnly       bool              `json:"read_only,omitempty"`
-	TimeoutSeconds int               `json:"timeout_seconds,omitempty"`
+	ID        string            `json:"id"`
+	Name      string            `json:"name,omitempty"`
+	Enabled   bool              `json:"enabled,omitempty"`
+	Transport string            `json:"transport,omitempty"`
+	Command   string            `json:"command,omitempty"`
+	Args      []string          `json:"args,omitempty"`
+	Env       map[string]string `json:"env,omitempty"`
+	Endpoint  string            `json:"endpoint,omitempty"`
+	// Headers go with every request to an http server; their values are
+	// secrets, shown to clients only masked.
+	Headers map[string]string `json:"headers,omitempty"`
+	// BearerTokenEnv names the variable holding a token an http server gets
+	// as "Authorization: Bearer <token>".
+	BearerTokenEnv string `json:"bearer_token_env,omitempty"`
+	ToolPrefix     string `json:"tool_prefix,omitempty"`
+	ReadOnly       bool   `json:"read_only,omitempty"`
+	TimeoutSeconds int    `json:"timeout_seconds,omitempty"`
 }
 
 type BrowserConfig struct {

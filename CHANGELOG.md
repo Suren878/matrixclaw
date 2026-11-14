@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Headers for remote MCP servers.** An http MCP server takes `headers`
+  (an API key, `Authorization: Bearer ...`) or `bearer_token_env`, the
+  variable holding its token; both are set on the server's edit screen.
+  Header values are secrets: clients see them masked, and the token variable
+  is hidden from commands and stdio servers.
+
 ## v0.2.4
 
 - **Choose the image generator in chat.** The assistant asks for an image

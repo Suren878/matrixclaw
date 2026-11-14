@@ -50,6 +50,11 @@ func (cfg Config) Validate() error {
 			return errors.New("active provider is not configured")
 		}
 	}
+	for i, server := range cfg.Modules.MCP.Servers {
+		if err := validateMCPServerAuth("modules.mcp.servers["+strconv.Itoa(i)+"]", server); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
