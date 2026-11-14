@@ -23,7 +23,8 @@ golangci-lint run                 # v2 (CI pins v2.12) with .golangci.yml; CI fa
 `gofmt` formatter.
 
 The iOS package (`clients/ios`) has its own `swift test` suite, which CI does
-not run.
+not run. Nor does it run the agent evals, which need a real model
+([EVALS.md](EVALS.md)).
 
 ## Running locally
 
