@@ -14,6 +14,9 @@ type Tuning struct {
 	ModelConcurrency int
 	BackgroundTasks  int
 	BackgroundAgents int
+	// ToolSearchPercent is the share of the window MCP tool definitions may
+	// take before runs defer them behind tool_search.
+	ToolSearchPercent int
 }
 
 // SetTuning applies tuning at once and is safe at any time: runs read the
@@ -35,6 +38,9 @@ func (c *Core) SetTuning(tuning Tuning) {
 	}
 	if tuning.BackgroundAgents <= 0 {
 		tuning.BackgroundAgents = DefaultBackgroundAgents
+	}
+	if tuning.ToolSearchPercent <= 0 {
+		tuning.ToolSearchPercent = DefaultToolSearchPercent
 	}
 	c.effectiveTuning.Store(&tuning)
 	c.modelSlots.Resize(tuning.ModelConcurrency)

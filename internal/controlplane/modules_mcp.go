@@ -17,6 +17,8 @@ var (
 	mcpRoot             = verb(CommandModules, "mcp", 0)
 	mcpEnabled          = verb(CommandModules, "mcp enabled", 0)
 	mcpSetEnabled       = verb(CommandModules, "mcp set-enabled", 1)
+	mcpToolSearch       = verb(CommandModules, "mcp tool-search", 0)
+	mcpSetToolSearch    = valueVerb(CommandModules, "mcp set-tool-search", 0)
 	mcpAdd              = verb(CommandModules, "mcp add", 0)
 	mcpCreate           = valueVerb(CommandModules, "mcp create", 0)
 	mcpOpen             = verb(CommandModules, "mcp open", 1)
@@ -37,6 +39,10 @@ func (d *Dispatcher) handleMCP(ctx context.Context, r Route) (Result, error) {
 		return d.mcpEnabledPicker(ctx)
 	case mcpSetEnabled:
 		return d.setMCPEnabled(ctx, r.arg(0))
+	case mcpToolSearch:
+		return d.mcpToolSearchPrompt(ctx)
+	case mcpSetToolSearch:
+		return d.setMCPToolSearch(ctx, r.Value)
 	case mcpAdd:
 		return d.mcpServerAddPrompt(), nil
 	case mcpCreate:
@@ -82,6 +88,7 @@ func (d *Dispatcher) mcpPicker(ctx context.Context) (Result, error) {
 		Command(mcpRoot.command()).
 		Back(modulesRoot.command()).
 		Row("enabled", "External MCP", formatEnabled(resp.Config.Enabled), mcpEnabled.command()).
+		Row("tool_search", "Tool search", mcpToolSearchText(resp.Config.ToolSearchPercent), mcpToolSearch.command()).
 		Action("add", "Add Server", "", mcpAdd.command())
 	for _, server := range servers {
 		picker.Item(PickerItem{
@@ -120,6 +127,46 @@ func (d *Dispatcher) setMCPEnabled(ctx context.Context, value string) (Result, e
 		return textResult(err.Error()), nil
 	}
 	return d.mcpPicker(ctx)
+}
+
+func (d *Dispatcher) mcpToolSearchPrompt(ctx context.Context) (Result, error) {
+	resp, err := d.daemon.MCPConfig(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Screen: PromptData{
+		Title:         "Defer MCP tools above this share of the context window, in percent (100 never defers; empty keeps 10)",
+		Placeholder:   "10",
+		Value:         formatInt(resp.Config.ToolSearchPercent),
+		Submit:        mcpSetToolSearch.command(),
+		CancelCommand: mcpRoot.command(),
+	}}, nil
+}
+
+func (d *Dispatcher) setMCPToolSearch(ctx context.Context, value string) (Result, error) {
+	percent := 0
+	if value = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(value), "%")); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil {
+			return d.mcpToolSearchPrompt(ctx)
+		}
+		percent = parsed
+	}
+	if _, err := d.daemon.UpdateMCPConfig(ctx, setup.MCPConfigUpdate{ToolSearchPercent: &percent}); err != nil {
+		return textResult(err.Error()), nil
+	}
+	return d.mcpPicker(ctx)
+}
+
+// mcpToolSearchText says when runs get MCP tools by name only.
+func mcpToolSearchText(percent int) string {
+	switch {
+	case percent >= 100:
+		return "Never"
+	case percent <= 0:
+		percent = 10
+	}
+	return "Above " + strconv.Itoa(percent) + "% of the window"
 }
 
 func (d *Dispatcher) mcpServerAddPrompt() Result {

@@ -143,6 +143,9 @@ func checkStoredValues(cfg Config) error {
 			problems = append(problems, err)
 		}
 	}
+	if percent := modules.MCP.ToolSearchPercent; percent < 0 || percent > 100 {
+		problems = append(problems, fmt.Errorf("modules.mcp.tool_search_percent is %d, want 0 to 100", percent))
+	}
 	if review := modules.Skills.Review; review.MinToolSteps < 0 || review.IntervalHours < 0 {
 		problems = append(problems, errors.New("modules.skills.review: min_tool_steps and interval_hours must not be negative"))
 	}

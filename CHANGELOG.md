@@ -18,6 +18,21 @@
   of connected MCP servers with the read-only `list_mcp_resources` and
   `read_mcp_resource`. `/prompts` sends a server's prompt, its arguments
   filled in a form, as your message.
+- **MCP tools load on demand.** When the MCP tools' definitions would take
+  more than 10% of the model's context window
+  (`modules.mcp.tool_search_percent`), a run gets them by name with a
+  one-line description and loads the ones it needs with `tool_search`. A
+  loaded tool is appended to the tool list, so the prompt cache misses once,
+  and stays loaded for the session's later runs; approvals, rules and plan
+  mode treat it like any tool.
+
+### Upgrade notes
+
+- setup.json may now hold `headers`, `bearer_token_env`, `oauth_client_id`
+  and `oauth_client_secret` on MCP servers and `modules.mcp.tool_search_percent`.
+  An older binary refuses a setup.json with any of them set ("unknown keys");
+  remove them before downgrading. OAuth tokens in `mcp-oauth.json` are
+  ignored by older binaries.
 
 ## v0.2.4
 

@@ -21,6 +21,9 @@ func (s *Service) UpdateMCPConfig(update MCPConfigUpdate) (MCPConfig, error) {
 		if update.Enabled != nil {
 			cfg.Enabled = *update.Enabled
 		}
+		if update.ToolSearchPercent != nil {
+			cfg.ToolSearchPercent = *update.ToolSearchPercent
+		}
 		return nil
 	})
 }

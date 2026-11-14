@@ -166,6 +166,10 @@ func (c SkillsConfig) IsReviewEnabled() bool {
 type MCPConfig struct {
 	Enabled bool              `json:"enabled,omitempty"`
 	Servers []MCPServerConfig `json:"servers,omitempty"`
+	// ToolSearchPercent is the share of the context window, in percent, the
+	// MCP tools' definitions may take before runs get them by name only and
+	// load them with tool_search; 0 keeps the default of 10, 100 never defers.
+	ToolSearchPercent int `json:"tool_search_percent,omitempty"`
 }
 
 type MCPConfigResponse struct {
@@ -231,7 +235,8 @@ type MCPSignInCompleteResponse struct {
 }
 
 type MCPConfigUpdate struct {
-	Enabled *bool `json:"enabled,omitempty"`
+	Enabled           *bool `json:"enabled,omitempty"`
+	ToolSearchPercent *int  `json:"tool_search_percent,omitempty"`
 }
 
 type MCPServerCreateRequest struct {

@@ -45,7 +45,7 @@ func TestMCPServerAddToggleAndDelete(t *testing.T) {
 		t.Fatalf("mcp = %+v", cfg.Modules.MCP)
 	}
 	list := daemon.run("/modules mcp")
-	if ids := pickerItemIDs(list); len(ids) != 3 {
+	if ids := pickerItemIDs(list); len(ids) != 4 {
 		t.Fatalf("mcp list = %v", ids)
 	}
 
@@ -103,7 +103,7 @@ func TestMCPServersNamedLikeVerbsOpen(t *testing.T) {
 	list := screenOf[PickerData](t, daemon.run("/modules mcp"))
 	opened := 0
 	for _, item := range list.Items {
-		if item.ID == "enabled" && item.Title == "External MCP" || item.Role != PickerItemRoleNormal || item.Command == "" {
+		if item.ID == "enabled" && item.Title == "External MCP" || item.ID == "tool_search" && item.Title == "Tool search" || item.Role != PickerItemRoleNormal || item.Command == "" {
 			continue
 		}
 		server := screenOf[PickerData](t, daemon.run(item.Command))
@@ -202,4 +202,20 @@ func pickerRowInfo(t *testing.T, result Result, id string) string {
 	}
 	t.Fatalf("no row %s in %+v", id, result)
 	return ""
+}
+
+func TestMCPToolSearchShareIsSetFromTheScreen(t *testing.T) {
+	daemon, service := mcpDaemon(t)
+	if info := pickerRowInfo(t, daemon.run("/modules mcp"), "tool_search"); info != "Above 10% of the window" {
+		t.Fatalf("default = %q", info)
+	}
+	if info := pickerRowInfo(t, daemon.answer(daemon.run("/modules mcp tool-search"), "25%"), "tool_search"); info != "Above 25% of the window" {
+		t.Fatalf("after 25 = %q", info)
+	}
+	if result := daemon.answer(daemon.run("/modules mcp tool-search"), "150"); result.Text() == "" {
+		t.Fatalf("150 = %+v", result)
+	}
+	if cfg, _ := service.Load(); cfg.Modules.MCP.ToolSearchPercent != 25 {
+		t.Fatalf("percent = %d", cfg.Modules.MCP.ToolSearchPercent)
+	}
 }

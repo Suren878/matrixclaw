@@ -72,6 +72,7 @@ func buildModules(deps moduleDeps) (daemonModules, error) {
 	base = append(base, core.GoalToolExecutors(app)...)
 	base = append(base, core.AgentToolExecutors(app)...)
 	base = append(base, core.PlanModeToolExecutors(app)...)
+	base = append(base, core.ToolSearchExecutors(app)...)
 	base = append(base, lsp.NewTool(deps.servers))
 	imageModule := imagemodule.New(deps.storage.Store(), app, app)
 	imageModule.SetChoiceSaver(deps.imageSaver)

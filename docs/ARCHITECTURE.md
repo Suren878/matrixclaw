@@ -256,6 +256,14 @@ the phase, so a parked or restarted run keeps it. How a step can go wrong:
   once; a cut tool step runs its complete calls and tells the model a cut call
   was dropped. The fourth cut in a row turns the next step into the final turn (stop reason
   `budget_exhausted`).
+- **Tool list:** fixed when a run starts or resumes. Specs marked `Deferred`
+  (core marks the MCP tools when their definitions exceed
+  `modules.mcp.tool_search_percent` of the window, and then offers
+  `tool_search`) stay out of it until a result's `Load` names them; their
+  definitions are then appended, so the cached prefix changes once and only
+  at its end. The loaded set is read from the window's tool results
+  (`ToolResultPart.Load`) at every start, so resumes and the session's next
+  runs send the same list ([MCP.md](MCP.md#deferred-tools-and-tool_search)).
 - **Context:** old bulky results are elided at 60% of the usable window, and
   one tool round's results share 30% of it; at 80% the older history becomes
   a summary boundary that keeps the run's user messages verbatim. Every

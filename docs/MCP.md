@@ -139,6 +139,41 @@ tools already start with its own name doubles it (`mcp_browser_browser_click`).
 Text and structured results are passed to the model. Image and audio results
 reach it only as a placeholder such as `<image mime=image/png bytes=48213>`.
 
+### Deferred tools and `tool_search`
+
+Five or ten servers can bring hundreds of tools whose definitions fill the
+context window before the conversation starts. When the definitions of a
+run's MCP tools (their names, descriptions and schemas, estimated in tokens)
+take more than `modules.mcp.tool_search_percent` of the model's context window
+(default 10; 100 never defers; **Modules → MCP → Tool search**), the run gets
+them by name only:
+
+- the request's tool list carries the other tools and `tool_search`, whose
+  description lists every deferred tool with the first line of its
+  description;
+- `tool_search {names}` loads tools by name, `tool_search {query}` the five
+  that best match the words; its result says which it loaded;
+- from the next request on, a loaded tool's definition is part of the tool
+  list and the model calls it by its own name.
+
+A loaded tool is the same tool: the same permission rules and approval, plan
+mode, read-only subagents (which neither list nor load a tool they could not
+call) and restart recovery apply to it. The tools a run may load are fixed
+when it starts, as its whole tool list is.
+
+**Prompt cache.** The tool list is the start of the cached prompt prefix, so
+it changes only by appending: a loaded definition goes after every tool the
+request already had, and nothing is ever removed or reordered. Loading costs
+one cache miss from the tool list on, on the next request; every request after
+it hits the cache again. Which tools are loaded is read from the session's
+history (the `load` of `tool_search` results since the last summary), so a run
+resumed after an approval or a restart, and the session's next run, send the
+same list as the last request did and keep the cache. A summary drops older
+loads with the history it replaces; the model searches again. The alternative,
+keeping the list fixed and calling loaded tools through one proxy tool, would
+never miss the cache but would make approvals, rules and recovery see the
+proxy instead of the tool, and is not done.
+
 ### Resources
 
 When a connected server declares resources, the assistant gets two tools for

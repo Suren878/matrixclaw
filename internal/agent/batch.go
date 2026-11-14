@@ -240,6 +240,7 @@ func (b *batch) record(done toolsched.Done[callOutcome]) (bool, error) {
 		if await := c.result.Await; await != nil {
 			b.r.state.Await = &tools.Await{TaskIDs: slices.Clone(await.TaskIDs), Until: await.Until}
 		}
+		b.r.loadTools(c.result.Load)
 	}
 	return false, nil
 }

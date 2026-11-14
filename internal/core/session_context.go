@@ -178,6 +178,7 @@ func (c *Core) sessionTurn(ctx context.Context, session Session, runtime agent.M
 		Model:        model,
 		Plan:         NormalizePermissionMode(string(session.PermissionMode)) == PermissionModePlan,
 		PatchEdits:   tools.PrefersApplyPatch(session.ModelID),
+		WindowTokens: c.sessionContextWindowTokens(session),
 	}, err
 }
 
@@ -208,7 +209,9 @@ func (c *Core) contextBase(ctx context.Context, turn nativeTurn, history []trans
 	base := contextBase{system: agentcontext.EstimateTextTokens(system), custom: agentcontext.EstimateTextTokens(custom)}
 	if turn.ToolUse {
 		for _, spec := range (coreTools{c: c, turn: turn}).Specs(ctx) {
-			base.tools += agentcontext.EstimateTextTokens(spec.ID) + agentcontext.EstimateTextTokens(spec.Description) + agentcontext.EstimateTextTokens(string(spec.InputJSONSchema))
+			if !spec.Deferred {
+				base.tools += specTokens(spec)
+			}
 		}
 	}
 	return base
