@@ -247,11 +247,17 @@ type providerDaemon struct {
 	llm            core.UpdateSessionLLMRequest
 	models         core.SessionModelsResponse
 	modelsProvider string
+	fallbacks      []setup.ModelRef
 }
 
 func newProviderDaemon(t *testing.T) *providerDaemon {
 	d := &providerDaemon{fakeDaemon: newFakeDaemon(t)}
-	d.on("GET /v1/setup/providers", func(*http.Request) any {
+	d.on("GET /v1/setup/fallbacks", func(*http.Request) any {
+		return setup.FallbackModelsBody{Fallbacks: d.fallbacks}
+	}).on("PUT /v1/setup/fallbacks", func(r *http.Request) any {
+		d.fallbacks = decode[setup.FallbackModelsBody](r).Fallbacks
+		return setup.FallbackModelsBody{Fallbacks: d.fallbacks}
+	}).on("GET /v1/setup/providers", func(*http.Request) any {
 		return setup.ProviderSetupListResponse{Providers: d.providers}
 	}).on("PATCH /v1/setup/providers/{id}", func(r *http.Request) any {
 		d.lastID, d.lastUpdate = r.PathValue("id"), decode[setup.ProviderSetupUpdate](r)
@@ -278,5 +284,31 @@ func TestSessionMenuModelOpensTheProviderList(t *testing.T) {
 	picker := screenOf[PickerData](t, runtime.runAs(core.RoleMember, "/session model s1"))
 	if picker.Kind != PickerProvider || picker.Back != "/session menu s1" || picker.Items[0].Command != "/provider models s1 openai" {
 		t.Fatalf("session model row = %+v", picker)
+	}
+}
+
+func TestFallbackModelsAreAddedInOrderAndRemovedByChoosingThem(t *testing.T) {
+	runtime := newProviderDaemon(t)
+	runtime.providers = []setup.ProviderSetupItem{
+		{ID: "anthropic", Name: "Anthropic", Model: "claude-opus-5-5", Configured: true, Active: true},
+		{ID: "openai", Name: "OpenAI", Model: "gpt-5", Configured: true},
+	}
+	runtime.catalog = setup.ProviderModelsResponse{Status: setup.ProviderModelStatusOK, Models: []string{"gpt-5", "gpt-5-mini"}}
+
+	providersList := screenOf[PickerData](t, runtime.run(screenOf[PickerData](t, runtime.run("/provider fallback")).Items[0].Command))
+	models := screenOf[PickerData](t, runtime.run(providersList.Items[1].Command))
+	runtime.run(models.Items[1].Command)
+	runtime.run("/provider fallback-use anthropic claude-haiku-5-5")
+
+	screen := screenOf[PickerData](t, runtime.run("/provider fallback"))
+	if len(runtime.fallbacks) != 2 || runtime.fallbacks[0] != (setup.ModelRef{Provider: "openai", Model: "gpt-5-mini"}) || screen.Items[0].Title != "1. OpenAI" || screen.Items[1].Info != "claude-haiku-5-5" {
+		t.Fatalf("fallbacks = %+v, screen = %+v", runtime.fallbacks, screen.Items)
+	}
+	runtime.run(screen.Items[0].Command)
+	if len(runtime.fallbacks) != 1 || runtime.fallbacks[0].Provider != "anthropic" {
+		t.Fatalf("after removing the first = %+v", runtime.fallbacks)
+	}
+	if got := runtime.runAs(core.RoleMember, "/provider fallback").Text(); got != ownerOnlySettings {
+		t.Fatalf("member fallbacks = %q", got)
 	}
 }

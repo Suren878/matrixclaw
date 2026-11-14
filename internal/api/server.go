@@ -126,6 +126,8 @@ func (s *Server) routeTable() []route {
 		{"PATCH /v1/setup/providers/{id}", owner, s.handleSetupProviderUpdate},
 		{"DELETE /v1/setup/providers/{id}", owner, s.handleSetupProviderDelete},
 		{"POST /v1/setup/providers/{id}/models", owner, s.handleSetupProviderModels},
+		{"GET /v1/setup/fallbacks", open, s.handleSetupFallbacks},
+		{"PUT /v1/setup/fallbacks", owner, s.handleSetupFallbacksUpdate},
 		{"GET /v1/session-providers", open, s.handleSessionProviders},
 		{"GET /v1/external-agents", open, s.handleExternalAgents},
 		{"PATCH /v1/external-agents/{id}", owner, s.handleExternalAgentUpdate},

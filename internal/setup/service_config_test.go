@@ -284,3 +284,26 @@ func TestNormalizeConfigExpandsDBPath(t *testing.T) {
 		t.Fatalf("db_path = %q", cfg.Daemon.DBPath)
 	}
 }
+
+func TestFallbackModelsMustNameConfiguredProvidersAndModelsOnce(t *testing.T) {
+	service, _ := testService(t, liveConfig())
+	for name, refs := range map[string][]ModelRef{
+		"unconfigured provider": {{Provider: "anthropic", Model: "claude-haiku-5-5"}},
+		"no model":              {{Provider: "local-ai"}},
+		"listed twice":          {{Provider: "local-ai", Model: "qwen"}, {Provider: "Local-AI", Model: "qwen"}},
+	} {
+		if _, err := service.SetFallbackModels(refs); err == nil {
+			t.Errorf("%s: saved", name)
+		}
+	}
+	saved, err := service.SetFallbackModels([]ModelRef{{Provider: " Local-AI ", Model: " qwen "}, {Provider: "openai", Model: "gpt-b"}})
+	if err != nil || len(saved) != 2 || saved[0] != (ModelRef{Provider: "local-ai", Model: "qwen"}) {
+		t.Fatalf("saved = %+v, err = %v", saved, err)
+	}
+	if err := service.DeleteProvider("local-ai"); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := service.FallbackModels(); err != nil || len(left) != 1 || left[0].Provider != "openai" {
+		t.Fatalf("fallbacks after deleting their provider = %+v, err = %v", left, err)
+	}
+}

@@ -86,7 +86,10 @@ func (e *Engine) Run(ctx context.Context, task Task) (outcome Outcome, err error
 		r.state.HistoryEdit = max(r.state.HistoryEdit, window.Boundary.Seq)
 	}
 	r.system = withCustomInstructions(e.cfg.Prompts.System(ctx, window.Messages))
-	if ToolUseAllowed(task.Model) {
+	if r.state.Fallbacks = min(r.state.Fallbacks, len(task.Fallbacks)); r.state.Fallbacks > 0 {
+		r.useFallback(task.Fallbacks[r.state.Fallbacks-1])
+	}
+	if ToolUseAllowed(r.task.Model) {
 		r.tools = toolDefinitions(e.cfg.Tools.Specs(ctx))
 	}
 	if task.Recovering {
@@ -237,6 +240,15 @@ func (r *run) step(ctx context.Context) stepResult {
 	}
 	if errors.Is(err, providers.ErrMalformedToolCall) && r.state.Malformed < maxMalformed && ctx.Err() == nil {
 		return r.malformedReply(ctx, gen, err)
+	}
+	if err != nil {
+		moved, fallbackErr := r.fallBack(ctx, gen, err)
+		if fallbackErr != nil {
+			return failedStep(fallbackErr)
+		}
+		if moved {
+			return stepResult{kind: stepContinue}
+		}
 	}
 	if err != nil {
 		result := stepResult{kind: stepDone, assistant: &gen.assistant, saved: gen.saved, response: gen.response, err: err, markErrored: true}

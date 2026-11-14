@@ -24,8 +24,11 @@ type Task struct {
 	// CompactWindowTokens is its context window, 0 when unknown.
 	CompactModel        Model
 	CompactWindowTokens int
-	Budget              Budget
-	Resume              RunState
+	// Fallbacks are the models the run moves on to, in order, when its model
+	// keeps failing for a reason another model may not share.
+	Fallbacks []Fallback
+	Budget    Budget
+	Resume    RunState
 	// Continues lists the runs this one continues, nearest first; what they keep
 	// verbatim past a summary stays kept.
 	Continues []string

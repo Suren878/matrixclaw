@@ -8,8 +8,11 @@ type Tuning struct {
 	Budgets RunBudgets
 	// CompactProvider and CompactModel are the summary model; empty is the
 	// run's own model.
-	CompactProvider  string
-	CompactModel     string
+	CompactProvider string
+	CompactModel    string
+	// Fallbacks are the models a run moves on to, in order, when its model
+	// keeps failing.
+	Fallbacks        []ModelRef
 	WindowCap        int
 	ModelConcurrency int
 	BackgroundTasks  int
@@ -24,6 +27,7 @@ func (c *Core) SetTuning(tuning Tuning) {
 	}
 	tuning.CompactProvider = strings.TrimSpace(tuning.CompactProvider)
 	tuning.CompactModel = strings.TrimSpace(tuning.CompactModel)
+	tuning.Fallbacks = cleanModelRefs(tuning.Fallbacks)
 	if tuning.WindowCap <= 0 {
 		tuning.WindowCap = DefaultContextWindowCap
 	}

@@ -250,6 +250,16 @@ the phase, so a parked or restarted run keeps it. How a step can go wrong:
   generated again. A malformed tool call goes back to the model as a note (three
   in a row fail the run); a call whose arguments are not JSON is journaled with
   `{}` and answered with an error.
+- **Fallback models:** when generation still fails after the retries with
+  `auth`, `quota`, `rate_limit`, `overloaded` or `transient` (never
+  `context_overflow`, `permanent` or a malformed tool call), the run moves
+  on to the next of `Task.Fallbacks` (setup `fallback_models`, in order,
+  without the session's own model) and the step runs again there. The failed
+  reply is sealed, a `run_steps` row with stop reason `fallback` names the
+  model left, and an engine note tells the user and the model. The new
+  model's window, output limit and tool use apply; signed reasoning of other
+  models is not replayed to it. `RunState.Fallbacks` keeps the switch across a
+  restart; the session's next run starts on its own model again.
 - **Output limit:** a cut reply is kept and continued, with the limit raised
   once; a cut tool step runs its complete calls and tells the model a cut call
   was dropped. The fourth cut in a row turns the next step into the final turn (stop reason
@@ -612,6 +622,10 @@ through read-only subagents.
   their own part. A session's provider and model live in the session, never
   in setup.json; `active_provider_id` and that provider's `model` are the
   default for new sessions.
+- `fallback_models` is an ordered list of `{provider, model}`; each names a
+  configured provider and a model, once. Deleting a provider drops its
+  fallbacks. `GET`/`PUT /v1/setup/fallbacks` read and replace the list;
+  `/provider fallback` edits it.
 - The file stores the user's choices, not built-in defaults.
   `ProviderConfig.Effective` fills catalog defaults; `Runtime` adds the API key
   from the file or the environment. `CheckProvider` (a usable key) runs when a

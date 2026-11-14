@@ -162,6 +162,7 @@ func (c *Core) nativeEngine(ctx context.Context, claimed claimedRun, session Ses
 	if compact, windowTokens := c.compactRuntime(ctx); compact != nil {
 		task.CompactModel, task.CompactWindowTokens = compact, windowTokens
 	}
+	task.Fallbacks = c.fallbackModels(ctx, session)
 	return task, engine, nil
 }
 

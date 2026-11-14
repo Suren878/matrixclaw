@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Suren878/matrixclaw/internal/providers"
@@ -222,12 +223,21 @@ func (cfg *Config) removeProvider(id string) {
 		}
 	}
 	cfg.Providers = kept
+	cfg.dropUnconfiguredFallbacks()
 	if _, ok := cfg.ActiveProvider(); !ok {
 		cfg.ActiveProviderID = ""
 		if len(cfg.Providers) > 0 {
 			cfg.ActiveProviderID = cfg.Providers[0].ID
 		}
 	}
+}
+
+// dropUnconfiguredFallbacks forgets the fallbacks of providers no longer configured.
+func (cfg *Config) dropUnconfiguredFallbacks() {
+	cfg.FallbackModels = slices.DeleteFunc(cfg.FallbackModels, func(ref ModelRef) bool {
+		_, ok := cfg.Provider(ref.Provider)
+		return !ok
+	})
 }
 
 // ProviderItems lists the configured providers, the active one first, then

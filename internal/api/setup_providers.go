@@ -73,6 +73,34 @@ func (s *Server) handleSetupProviderUpdate(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, setup.ProviderSetupResponse{Provider: item})
 }
 
+func (s *Server) handleSetupFallbacks(w http.ResponseWriter, _ *http.Request) {
+	fallbacks, err := s.Setup.FallbackModels()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, setup.FallbackModelsBody{Fallbacks: fallbacks})
+}
+
+func (s *Server) handleSetupFallbacksUpdate(w http.ResponseWriter, r *http.Request) {
+	if !s.requireProviderSetup(w, r) {
+		return
+	}
+	var body setup.FallbackModelsBody
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	fallbacks, err := s.Setup.SetFallbackModels(body.Fallbacks)
+	if err != nil {
+		writeError(w, withStatus(http.StatusBadRequest, err))
+		return
+	}
+	if !s.reload(w, r.Context()) {
+		return
+	}
+	writeJSON(w, http.StatusOK, setup.FallbackModelsBody{Fallbacks: fallbacks})
+}
+
 func (s *Server) ensureSessionProviderLoaded(providerID string) error {
 	providerID = strings.TrimSpace(providerID)
 	if providerID == "" {

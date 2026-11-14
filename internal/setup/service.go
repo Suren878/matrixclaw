@@ -208,6 +208,24 @@ func (s *Service) DeleteProvider(providerID string) error {
 	return err
 }
 
+// FallbackModels lists the configured fallback models in order.
+func (s *Service) FallbackModels() ([]ModelRef, error) {
+	cfg, err := s.Load()
+	if err != nil {
+		return nil, err
+	}
+	return cfg.FallbackModels, nil
+}
+
+// SetFallbackModels replaces the fallback models with refs, in order.
+func (s *Service) SetFallbackModels(refs []ModelRef) ([]ModelRef, error) {
+	cfg, err := s.Update(func(cfg *Config) error {
+		cfg.FallbackModels = refs
+		return nil
+	})
+	return cfg.FallbackModels, err
+}
+
 // ProviderModelCatalogFor lists the models of a provider as update would
 // leave it, without saving anything.
 func (s *Service) ProviderModelCatalogFor(ctx context.Context, providerID string, update ProviderSetupUpdate) (ProviderModelsResponse, error) {
@@ -327,6 +345,7 @@ func isProviderModelAuthError(err error) bool {
 // daemon address, paths, timezone and autostart, clients) over the current
 // file, after checking the Telegram token, and installs and starts the daemon.
 func (s *Service) Apply(ctx context.Context, edited Config) (ApplyResult, error) {
+	edited.FallbackModels = nil
 	edited = normalizeConfig(edited)
 	if err := edited.Validate(); err != nil {
 		return ApplyResult{}, err
@@ -338,6 +357,7 @@ func (s *Service) Apply(ctx context.Context, edited Config) (ApplyResult, error)
 	cfg, err := s.update(func(cfg *Config) error {
 		cfg.Assistant = edited.Assistant
 		cfg.Providers = edited.Providers
+		cfg.dropUnconfiguredFallbacks()
 		cfg.ActiveProviderID = edited.ActiveProviderID
 		cfg.Daemon.HTTPAddr = edited.Daemon.HTTPAddr
 		cfg.Daemon.DBPath = edited.Daemon.DBPath

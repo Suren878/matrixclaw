@@ -8,6 +8,11 @@
   from 4.7), a thinking budget on Claude 3.7 to 4.5. Thinking text comes back
   summarized. An Anthropic-compatible server that rejects the thinking fields
   is sent requests without them.
+- **Fallback models.** When the session's model keeps failing (expired key,
+  quota, an overloaded or unreachable provider), the run continues on the
+  next model of `fallback_models` instead of stopping. The switch is shown as
+  a note in the session and as a `fallback` row in the run's steps. Set the
+  list under `/provider` -> Fallback models.
 - **Tools show images.** An image a tool returns, such as a browser
   screenshot from an MCP server, reaches the model with the tool's result:
   inside the result on Anthropic and Gemini 3, in a message right after the

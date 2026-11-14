@@ -52,6 +52,8 @@ type RunState struct {
 	GoalHolds int `json:"goal_holds,omitempty"`
 	// Await is set while the run waits for what an await call asked for.
 	Await *tools.Await `json:"await,omitempty"`
+	// Fallbacks is how many of the task's fallbacks the run moved on to.
+	Fallbacks int `json:"fallbacks,omitempty"`
 }
 
 // Carried is what the session's next run starts from: what the requests elide
