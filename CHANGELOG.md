@@ -8,6 +8,11 @@
   from 4.7), a thinking budget on Claude 3.7 to 4.5. Thinking text comes back
   summarized. An Anthropic-compatible server that rejects the thinking fields
   is sent requests without them.
+- **Tools show images.** An image a tool returns, such as a browser
+  screenshot from an MCP server, reaches the model with the tool's result:
+  inside the result on Anthropic and Gemini 3, in a message right after the
+  results elsewhere. Before, MCP images reached the model only as a line
+  like `<image mime=image/png bytes=...>`.
 
 ## v0.2.4
 

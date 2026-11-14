@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Suren878/matrixclaw/internal/permission"
+	"github.com/Suren878/matrixclaw/internal/transcript"
 )
 
 type Effect string
@@ -98,6 +99,8 @@ type Result struct {
 	Status ResultStatus `json:"status,omitempty"`
 	// OutputPath is the file holding the full output when Content was cut.
 	OutputPath string `json:"output_path,omitempty"`
+	// Images are shown to the model with the result, inline.
+	Images []transcript.ImagePart `json:"images,omitempty"`
 	// Await parks the run once its batch is done, until one of the tasks
 	// finishes, the user writes or Until passes.
 	Await *Await `json:"await,omitempty"`

@@ -352,6 +352,12 @@ provider and model.
   from `/models` capabilities. A 400 naming thinking first drops replayed
   thinking blocks, then the thinking fields, which that runtime then never
   sends again.
+- Tool results carry images (`tools.Result.Images`, kept inline as image
+  parts of the tool message; MCP image content is one source). Anthropic
+  sends them inside the `tool_result` block, Gemini 3 as function response
+  parts; other adapters (`providers.ToolImagesAfterResults`) send them in one
+  user message after the step's results. A model without image input gets a
+  note in the result instead, and old images are elided like attached ones.
 - A base URL on a loopback address needs no API key.
 - Codex OAuth: every refresh holds a flock on `<auth store>.lock`, since the
   daemon and the CLI share the single-use refresh token; a 401 refreshes once

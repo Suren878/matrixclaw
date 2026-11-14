@@ -38,24 +38,28 @@ func ToolResultMessage(id, sessionID, runID, callID, name string, result tools.R
 		metadata = body
 	}
 	content := strings.TrimSpace(result.Content)
+	parts := []transcript.MessagePart{{
+		Kind: transcript.MessagePartKindToolResult,
+		ToolResult: &transcript.ToolResultPart{
+			ToolCallID: callID,
+			Name:       name,
+			Content:    content,
+			MIMEType:   result.MIMEType,
+			Metadata:   metadata,
+			Status:     string(ToolResultStatus(result)),
+			OutputPath: result.OutputPath,
+		},
+	}}
+	for _, image := range result.Images {
+		parts = append(parts, transcript.MessagePart{Kind: transcript.MessagePartKindImage, Image: &image})
+	}
 	return transcript.Message{
 		ID:        id,
 		SessionID: sessionID,
 		RunID:     runID,
 		Role:      transcript.MessageRoleTool,
 		Content:   normalizeToolContent(content),
-		Parts: []transcript.MessagePart{{
-			Kind: transcript.MessagePartKindToolResult,
-			ToolResult: &transcript.ToolResultPart{
-				ToolCallID: callID,
-				Name:       name,
-				Content:    content,
-				MIMEType:   result.MIMEType,
-				Metadata:   metadata,
-				Status:     string(ToolResultStatus(result)),
-				OutputPath: result.OutputPath,
-			},
-		}},
+		Parts:     parts,
 		CreatedAt: at,
 		UpdatedAt: at,
 	}, nil

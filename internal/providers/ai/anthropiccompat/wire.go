@@ -41,7 +41,7 @@ type anthropicBlock struct {
 	Name         string                 `json:"name,omitempty"`
 	Input        json.RawMessage        `json:"input,omitempty"`
 	ToolUseID    string                 `json:"tool_use_id,omitempty"`
-	Content      string                 `json:"content,omitempty"`
+	Content      []anthropicBlock       `json:"content,omitempty"`
 	IsError      bool                   `json:"is_error,omitempty"`
 	Source       *anthropicImageSource  `json:"source,omitempty"`
 	CacheControl *anthropicCacheControl `json:"cache_control,omitempty"`

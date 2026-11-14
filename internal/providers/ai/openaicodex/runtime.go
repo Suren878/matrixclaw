@@ -274,7 +274,7 @@ func (r *Runtime) responsesPayload(request providers.Request) responsesRequest {
 		payload.Reasoning = &responsesReasoning{Effort: r.reasoningEffort}
 		payload.Include = []string{"reasoning.encrypted_content"}
 	}
-	for _, message := range request.Messages {
+	for _, message := range providers.ToolImagesAfterResults(request.Messages) {
 		payload.Input = append(payload.Input, responsesItemsFromMessage(message)...)
 	}
 	return payload

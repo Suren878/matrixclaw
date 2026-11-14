@@ -259,7 +259,7 @@ func (r *Runtime) chatPayload(ctx context.Context, request providers.Request) ch
 		})
 	}
 
-	for _, message := range request.Messages {
+	for _, message := range providers.ToolImagesAfterResults(request.Messages) {
 		chatMessage := r.chatMessage(message)
 		if len(message.ToolCalls) > 0 {
 			chatMessage.ToolCalls = encodeToolCalls(message.ToolCalls)

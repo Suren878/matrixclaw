@@ -68,3 +68,34 @@ func TestListModelsRegistersOutputLimit(t *testing.T) {
 		t.Fatalf("metadata=%+v", metadata)
 	}
 }
+
+var screenshotStep = []providers.Message{
+	{Role: "user", Content: "Look"},
+	{Role: "assistant", ToolCalls: []providers.ToolCall{{ID: "c1", Name: "screenshot", Arguments: json.RawMessage(`{}`)}}},
+	{Role: "tool", ToolCallID: "c1", Content: "Taken.", Images: []providers.ImageContent{{MIMEType: "image/png", DataBase64: "cG5n"}}},
+}
+
+func TestGemini3FunctionResponsesCarryTheToolsImages(t *testing.T) {
+	payload := (&Runtime{RuntimeBase: providers.RuntimeBase{Model: "gemini-3-flash-preview"}}).generatePayload(providers.Request{Messages: screenshotStep})
+	if len(payload.Contents) != 3 {
+		t.Fatalf("contents = %+v", payload.Contents)
+	}
+	response := payload.Contents[2].Parts[0].FunctionResponse
+	if response == nil || len(response.Parts) != 1 || response.Parts[0].InlineData == nil || response.Parts[0].InlineData.Data != "cG5n" {
+		t.Fatalf("function response = %+v", payload.Contents[2])
+	}
+}
+
+func TestOlderGeminiModelsGetTheToolsImagesInAUserTurnAfterTheResults(t *testing.T) {
+	payload := (&Runtime{RuntimeBase: providers.RuntimeBase{Model: "gemini-2.5-flash"}}).generatePayload(providers.Request{Messages: screenshotStep})
+	if len(payload.Contents) != 4 {
+		t.Fatalf("contents = %+v", payload.Contents)
+	}
+	if response := payload.Contents[2].Parts[0].FunctionResponse; response == nil || len(response.Parts) != 0 {
+		t.Fatalf("function response = %+v", payload.Contents[2])
+	}
+	images := payload.Contents[3]
+	if images.Role != "user" || len(images.Parts) != 2 || images.Parts[1].InlineData == nil || images.Parts[1].InlineData.Data != "cG5n" {
+		t.Fatalf("images turn = %+v", images)
+	}
+}

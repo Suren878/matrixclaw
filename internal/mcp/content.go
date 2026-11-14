@@ -7,12 +7,18 @@ import (
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/Suren878/matrixclaw/internal/providers"
+	"github.com/Suren878/matrixclaw/internal/transcript"
 )
 
-func ResultContent(result *sdk.CallToolResult) string {
+// ResultContent is a tool result as the model reads it: its text, and its
+// images in a format models take; other media is summarized in the text.
+func ResultContent(result *sdk.CallToolResult) (string, []transcript.ImagePart) {
 	if result == nil {
-		return ""
+		return "", nil
 	}
+	var images []transcript.ImagePart
 	parts := make([]string, 0, len(result.Content)+1)
 	for _, content := range result.Content {
 		switch value := content.(type) {
@@ -21,9 +27,13 @@ func ResultContent(result *sdk.CallToolResult) string {
 				parts = append(parts, text)
 			}
 		case *sdk.ImageContent:
-			parts = append(parts, encodedMediaSummary("image", value.MIMEType, value.Data))
+			if len(value.Data) > 0 && providers.IsSupportedImageMIMEType(value.MIMEType) {
+				images = append(images, transcript.ImagePart{MIMEType: value.MIMEType, DataBase64: base64.StdEncoding.EncodeToString(value.Data), Size: int64(len(value.Data))})
+				continue
+			}
+			parts = append(parts, mediaSummary("image", value.MIMEType, value.Data))
 		case *sdk.AudioContent:
-			parts = append(parts, encodedMediaSummary("audio", value.MIMEType, value.Data))
+			parts = append(parts, mediaSummary("audio", value.MIMEType, value.Data))
 		default:
 			raw, err := json.Marshal(value)
 			if err == nil && len(raw) > 0 && string(raw) != "null" {
@@ -37,18 +47,18 @@ func ResultContent(result *sdk.CallToolResult) string {
 			parts = append(parts, string(raw))
 		}
 	}
-	return strings.TrimSpace(strings.Join(parts, "\n\n"))
+	return strings.TrimSpace(strings.Join(parts, "\n\n")), images
 }
 
-func encodedMediaSummary(kind string, mimeType string, data []byte) string {
+// mediaSummary stands in for media the model is not shown; data is decoded.
+func mediaSummary(kind string, mimeType string, data []byte) string {
 	if len(data) == 0 {
 		return "<" + kind + ">"
 	}
-	decodedLen := base64.StdEncoding.DecodedLen(len(data))
 	if strings.TrimSpace(mimeType) == "" {
-		return "<" + kind + " bytes=" + itoa(decodedLen) + ">"
+		return "<" + kind + " bytes=" + itoa(len(data)) + ">"
 	}
-	return "<" + kind + " mime=" + strings.TrimSpace(mimeType) + " bytes=" + itoa(decodedLen) + ">"
+	return "<" + kind + " mime=" + strings.TrimSpace(mimeType) + " bytes=" + itoa(len(data)) + ">"
 }
 
 func itoa(value int) string {

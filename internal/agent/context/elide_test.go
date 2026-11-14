@@ -79,6 +79,22 @@ func TestElideHidesOldBulkyResultsAndImagesOnly(t *testing.T) {
 	}
 }
 
+func TestAnElidedToolImageIsNotedInItsResult(t *testing.T) {
+	shot := transcript.Message{ID: "r1", Seq: 3, Role: transcript.MessageRoleTool, Content: "Taken.", Parts: []transcript.MessagePart{
+		{Kind: transcript.MessagePartKindToolResult, ToolResult: &transcript.ToolResultPart{ToolCallID: "c1", Name: "screenshot", Content: "Taken."}},
+		{Kind: transcript.MessagePartKindImage, Image: &transcript.ImagePart{MIMEType: "image/png", DataBase64: "cG5n"}},
+	}}
+
+	out := Elide([]transcript.Message{shot}, Elision{ImagesThroughSeq: 3})
+
+	if len(out[0].Parts) != 1 || out[0].Parts[0].ToolResult.Content != "Taken.\n\n[image image/png hidden to save context]" {
+		t.Fatalf("elided tool result = %+v", out[0].Parts)
+	}
+	if shot.Parts[0].ToolResult.Content != "Taken." {
+		t.Fatal("Elide changed the history it was given")
+	}
+}
+
 func TestAdvanceElisionWaitsForFiveNewRoundsUnlessForced(t *testing.T) {
 	messages := []transcript.Message{textMessage(1, transcript.MessageRoleUser, "r1", "task")}
 	var rounds []int64
