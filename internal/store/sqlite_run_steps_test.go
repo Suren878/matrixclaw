@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -23,16 +24,16 @@ func acceptTestRun(t *testing.T, st *store.SQLiteStore, run core.Run) {
 	}
 }
 
-func TestRunStepsAreNumberedAndAggregatedPerRun(t *testing.T) {
+func TestRunStepsAreNumberedAndKeepTheirCostAndTraceFacts(t *testing.T) {
 	ctx := context.Background()
 	st := newTestStore(t)
 	createTestSession(t, st, "s1")
 	createTestRun(t, st, "s1", "r1")
-	createTestRun(t, st, "s1", "r2")
+	cost, savings := 0.0123, 0.004
 	for _, step := range []core.RunStep{
-		{RunID: "r1", Model: "m-a", Provider: "p", PromptTokens: 100, CacheReadTokens: 80, CacheWriteTokens: 10, OutputTokens: 5, StopReason: "tool_use", ToolCalls: 2, LatencyMillis: 900, CreatedAt: testEpoch},
-		{RunID: "r1", Model: "m-b", Provider: "p", PromptTokens: 120, CacheReadTokens: 100, OutputTokens: 7, ReasoningTokens: 3, StopReason: "end_turn", CreatedAt: testEpoch.Add(time.Second)},
-		{RunID: "r2", Model: "m-c", Provider: "q", PromptTokens: 50, OutputTokens: 1, StopReason: "end_turn", CreatedAt: testEpoch.Add(2 * time.Second)},
+		{RunID: "r1", Model: "m-a", Provider: "p", ProviderID: "pid", PromptTokens: 100, CacheReadTokens: 80, CacheWriteTokens: 10, OutputTokens: 5,
+			CostUSD: &cost, CacheSavingsUSD: &savings, StopReason: "tool_use", ToolCalls: 2, LatencyMillis: 900, MessageID: "msg_1", Retries: 2, RetryReason: "rate_limit", CreatedAt: testEpoch},
+		{RunID: "r1", Model: "m-b", Provider: "p", PromptTokens: 120, OutputTokens: 7, StopReason: "end_turn", CreatedAt: testEpoch.Add(time.Second)},
 	} {
 		if err := st.SaveRunStep(ctx, step); err != nil {
 			t.Fatal(err)
@@ -44,43 +45,57 @@ func TestRunStepsAreNumberedAndAggregatedPerRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(steps) != 2 || steps[0].Step != 1 || steps[0].ToolCalls != 2 || steps[0].LatencyMillis != 900 || steps[0].CacheWriteTokens != 10 ||
-		steps[1].Step != 2 || steps[1].StopReason != "end_turn" || !steps[1].CreatedAt.Equal(testEpoch.Add(time.Second)) {
+		steps[0].ProviderID != "pid" || steps[0].CostUSD == nil || *steps[0].CostUSD != cost || *steps[0].CacheSavingsUSD != savings ||
+		steps[0].MessageID != "msg_1" || steps[0].Retries != 2 || steps[0].RetryReason != "rate_limit" ||
+		steps[1].Step != 2 || steps[1].CostUSD != nil || steps[1].CacheSavingsUSD != nil || !steps[1].CreatedAt.Equal(testEpoch.Add(time.Second)) {
 		t.Fatalf("steps=%+v", steps)
 	}
+}
 
-	for _, tc := range []struct {
-		name   string
-		filter core.UsageFilter
-		want   []core.UsageRecord
-	}{
-		{"session", core.UsageFilter{SessionID: "s1"}, []core.UsageRecord{
-			{SessionID: "s1", RunID: "r1", Provider: "p", Model: "m-b", Steps: 2, PromptTokens: 220, CacheReadTokens: 180, CacheWriteTokens: 10, OutputTokens: 12, ReasoningTokens: 3, UpdatedAt: testEpoch.Add(time.Second)},
-			{SessionID: "s1", RunID: "r2", Provider: "q", Model: "m-c", Steps: 1, PromptTokens: 50, OutputTokens: 1, UpdatedAt: testEpoch.Add(2 * time.Second)},
-		}},
-		{"run", core.UsageFilter{RunID: "r2"}, []core.UsageRecord{
-			{SessionID: "s1", RunID: "r2", Provider: "q", Model: "m-c", Steps: 1, PromptTokens: 50, OutputTokens: 1, UpdatedAt: testEpoch.Add(2 * time.Second)},
-		}},
-		{"latest run only", core.UsageFilter{SessionID: "s1", Limit: 1}, []core.UsageRecord{
-			{SessionID: "s1", RunID: "r2", Provider: "q", Model: "m-c", Steps: 1, PromptTokens: 50, OutputTokens: 1, UpdatedAt: testEpoch.Add(2 * time.Second)},
-		}},
+func TestUsageStepsCoverASessionWithItsSubagentsAndASince(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	createTestSession(t, st, "parent")
+	createTestSession(t, st, "other")
+	for _, child := range []core.Session{
+		{ID: "child", ParentSessionID: "parent"},
+		{ID: "grandchild", ParentSessionID: "child"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			records, err := st.ListUsageRecords(ctx, tc.filter)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(records) != len(tc.want) {
-				t.Fatalf("records=%+v, want %+v", records, tc.want)
-			}
-			for i := range records {
-				if !records[i].UpdatedAt.Equal(tc.want[i].UpdatedAt) {
-					t.Fatalf("record %d updated_at=%s, want %s", i, records[i].UpdatedAt, tc.want[i].UpdatedAt)
-				}
-				records[i].UpdatedAt = tc.want[i].UpdatedAt
-				if records[i] != tc.want[i] {
-					t.Fatalf("record %d=%+v, want %+v", i, records[i], tc.want[i])
-				}
-			}
-		})
+		child.Title, child.Kind, child.Status, child.CreatedAt, child.UpdatedAt = child.ID, core.SessionKindAssistant, core.SessionStatusActive, testEpoch, testEpoch
+		if err := st.CreateSession(ctx, child); err != nil {
+			t.Fatal(err)
+		}
+	}
+	price := func(v float64) *float64 { return &v }
+	for i, row := range []struct {
+		session string
+		cost    *float64
+	}{{"parent", price(1)}, {"child", price(0.5)}, {"grandchild", price(0.25)}, {"parent", nil}, {"other", price(8)}} {
+		runID := fmt.Sprintf("r%d", i)
+		createTestRun(t, st, row.session, runID)
+		if err := st.SaveRunStep(ctx, core.RunStep{RunID: runID, Model: "m", PromptTokens: 10, CostUSD: row.cost, CreatedAt: testEpoch.Add(time.Duration(i) * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tree, err := st.ListUsageSteps(ctx, core.UsageFilter{SessionID: "parent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tree) != 4 || tree[0].SessionID != "parent" || tree[2].SessionID != "grandchild" || tree[3].CostUSD != nil {
+		t.Fatalf("tree steps = %+v", tree)
+	}
+	for _, tc := range []struct {
+		filter core.UsageFilter
+		want   float64
+	}{
+		{core.UsageFilter{SessionID: "parent"}, 1.75},
+		{core.UsageFilter{SessionID: "child"}, 0.75},
+		{core.UsageFilter{Since: testEpoch.Add(2 * time.Hour)}, 8.25},
+		{core.UsageFilter{SessionID: "parent", Since: testEpoch.Add(time.Hour)}, 0.75},
+	} {
+		if got, err := st.SpentUSD(ctx, tc.filter); err != nil || got != tc.want {
+			t.Errorf("spent %+v = %v, %v; want %v", tc.filter, got, err, tc.want)
+		}
 	}
 }

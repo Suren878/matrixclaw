@@ -20,6 +20,8 @@ type Tuning struct {
 	// ToolSearchPercent is the share of the window MCP tool definitions may
 	// take before runs defer them behind tool_search.
 	ToolSearchPercent int
+	// Spend caps what models may cost; zero is unlimited.
+	Spend SpendLimits
 }
 
 // SetTuning applies tuning at once and is safe at any time: runs read the

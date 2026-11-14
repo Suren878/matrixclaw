@@ -53,8 +53,9 @@ func (c *Core) publishContextUsage(usage ContextUsage, runID string) {
 // coreJournal persists engine writes through the store and tells the run's
 // tool batch of each checkpoint.
 type coreJournal struct {
-	c     *Core
-	batch *toolBatch
+	c       *Core
+	batch   *toolBatch
+	pricing stepPricing
 }
 
 func (j coreJournal) Load(ctx context.Context, sessionID string) (agent.Window, error) {
@@ -133,5 +134,5 @@ func (j coreJournal) Checkpoint(ctx context.Context, state agent.State) error {
 }
 
 func (j coreJournal) RecordStep(ctx context.Context, step agent.Step) {
-	j.c.recordRunStep(ctx, step)
+	j.c.recordRunStep(ctx, j.pricing.providerOf(step), step)
 }

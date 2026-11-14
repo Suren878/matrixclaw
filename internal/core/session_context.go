@@ -128,10 +128,11 @@ func (c *Core) CompactSession(ctx context.Context, sessionID string) (CompactSes
 	} else if !errors.Is(err, ErrNotFound) {
 		return CompactSessionResult{}, err
 	}
-	if compact, windowTokens := c.compactRuntime(ctx); compact != nil {
+	compact, windowTokens := c.compactRuntime(ctx)
+	if compact != nil {
 		request.CompactModel, request.CompactWindowTokens = compact, windowTokens
 	}
-	message, err := c.sessionEngine().Compact(ctx, request)
+	message, err := c.sessionEngine(c.sessionPricing(session, compact != nil)).Compact(ctx, request)
 	if errors.Is(err, agentcontext.ErrNothingToSummarise) {
 		return CompactSessionResult{}, errNothingToCompact
 	}
@@ -145,10 +146,11 @@ func (c *Core) CompactSession(ctx context.Context, sessionID string) (CompactSes
 	return CompactSessionResult{Message: message, Context: c.contextReportForSession(ctx, session, next)}, nil
 }
 
-// sessionEngine writes a session's context outside a run: /compact and /clear.
-func (c *Core) sessionEngine() *agent.Engine {
+// sessionEngine writes a session's context outside a run: /compact and /clear;
+// pricing prices the summaries it records.
+func (c *Core) sessionEngine(pricing stepPricing) *agent.Engine {
 	return agent.New(agent.Config{
-		Journal:     coreJournal{c: c},
+		Journal:     coreJournal{c: c, pricing: pricing},
 		Sink:        coreSink{c: c},
 		Attachments: c.attachments,
 		Now:         func() time.Time { return c.now().UTC() },

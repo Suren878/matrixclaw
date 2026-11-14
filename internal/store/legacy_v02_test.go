@@ -77,25 +77,25 @@ func TestLegacyRunUsageBecomesOneRunStep(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []core.UsageRecord{
-		{SessionID: "s1", RunID: "r-anthropic", Provider: "anthropic-compatible", Model: "claude", Steps: 1, PromptTokens: 140, OutputTokens: 7},
-		{SessionID: "s1", RunID: "r-openai", Provider: "openai-compatible", Model: "gpt", Steps: 1, PromptTokens: 50, CacheReadTokens: 10, OutputTokens: 5, ReasoningTokens: 2},
+	want := []core.UsageStep{
+		{SessionID: "s1", RunID: "r-anthropic", Provider: "anthropic-compatible", Model: "claude", PromptTokens: 140, OutputTokens: 7},
+		{SessionID: "s1", RunID: "r-openai", Provider: "openai-compatible", Model: "gpt", PromptTokens: 50, CacheReadTokens: 10, OutputTokens: 5, ReasoningTokens: 2},
 	}
 	markV02(t, path)
 	for reopen := 0; reopen < 2; reopen++ {
 		st := openTestStore(t, path)
-		records, err := st.ListUsageRecords(ctx, core.UsageFilter{SessionID: "s1"})
+		steps, err := st.ListUsageSteps(ctx, core.UsageFilter{SessionID: "s1"})
 		_ = st.Close()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(records) != len(want) {
-			t.Fatalf("open %d: records=%+v", reopen, records)
+		if len(steps) != len(want) {
+			t.Fatalf("open %d: steps=%+v", reopen, steps)
 		}
-		for i := range records {
-			records[i].UpdatedAt = time.Time{}
-			if records[i] != want[i] {
-				t.Fatalf("open %d: record %d=%+v, want %+v", reopen, i, records[i], want[i])
+		for i := range steps {
+			steps[i].CreatedAt = time.Time{}
+			if steps[i] != want[i] {
+				t.Fatalf("open %d: step %d=%+v, want %+v", reopen, i, steps[i], want[i])
 			}
 		}
 	}

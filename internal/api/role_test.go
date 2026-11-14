@@ -255,3 +255,23 @@ func waitForRunEnd(t *testing.T, st *store.SQLiteStore, id string) {
 		}
 	}
 }
+
+func TestOnlyTheOwnerChangesASessionsSpendLimit(t *testing.T) {
+	server, _ := newAPITestServer(t)
+	for _, tc := range []struct {
+		role core.Role
+		body string
+		want int
+	}{
+		{core.RoleMember, `{"steps": 20}`, http.StatusOK},
+		{core.RoleMember, `{"steps": 20, "spend_usd": 50}`, http.StatusForbidden},
+		{core.RoleOwner, `{"steps": 20, "spend_usd": 5}`, http.StatusOK},
+		{core.RoleGuest, `{"steps": 30, "spend_usd": 5}`, http.StatusOK},
+		{core.RoleGuest, `{"steps": 30}`, http.StatusForbidden},
+	} {
+		got := serveAs(server, tc.role, "PUT", "/v1/sessions/s1/budget", tc.body)
+		if got.Code != tc.want {
+			t.Errorf("%s puts %s: status %d %s, want %d", tc.role, tc.body, got.Code, got.Body.String(), tc.want)
+		}
+	}
+}

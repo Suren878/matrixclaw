@@ -50,7 +50,7 @@ var commandCatalog = []CommandSpec{
 	{ID: CommandPermissions, Command: "/permissions", Aliases: []string{"mode"}, Title: "Permission Mode", Menu: true, Public: true},
 	{ID: CommandPlan, Command: "/plan", Title: "Plan first, then edit", Public: true},
 	{ID: CommandContext, Command: "/context", Title: "Context", Menu: true, Public: true},
-	{ID: CommandUsage, Command: "/usage", Title: "Token usage", Public: true},
+	{ID: CommandUsage, Command: "/usage", Title: "Usage and cost", Public: true},
 	{ID: CommandContinue, Command: "/continue", Title: "Continue the last run", Public: true},
 	{ID: CommandBudget, Command: "/budget", Title: "Run budget", Public: true},
 	{ID: CommandGoal, Command: "/goal", Title: "Session goal", Public: true},

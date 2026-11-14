@@ -13,14 +13,15 @@ import (
 // GetSessionBudget returns the session's budget overrides; none stored is the zero value.
 func (s *SQLiteStore) GetSessionBudget(ctx context.Context, sessionID string) (core.SessionBudget, error) {
 	var steps, activeSeconds, tokens sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT steps, active_seconds, tokens FROM session_budgets WHERE session_id = ?`, sessionID).Scan(&steps, &activeSeconds, &tokens)
+	var spend sql.NullFloat64
+	err := s.db.QueryRowContext(ctx, `SELECT steps, active_seconds, tokens, spend_usd FROM session_budgets WHERE session_id = ?`, sessionID).Scan(&steps, &activeSeconds, &tokens, &spend)
 	if errors.Is(err, sql.ErrNoRows) {
 		return core.SessionBudget{}, nil
 	}
 	if err != nil {
 		return core.SessionBudget{}, fmt.Errorf("store: get session budget: %w", err)
 	}
-	return core.SessionBudget{Steps: scannedCount[int](steps), ActiveSeconds: scannedCount[int64](activeSeconds), Tokens: scannedCount[int64](tokens)}, nil
+	return core.SessionBudget{Steps: scannedCount[int](steps), ActiveSeconds: scannedCount[int64](activeSeconds), Tokens: scannedCount[int64](tokens), SpendUSD: scannedFloat(spend)}, nil
 }
 
 // SaveSessionBudget replaces the session's budget overrides; an empty budget removes them.
@@ -32,17 +33,19 @@ func (s *SQLiteStore) SaveSessionBudget(ctx context.Context, sessionID string, b
 		return nil
 	}
 	_, err := s.db.ExecContext(ctx, `
-INSERT INTO session_budgets(session_id, steps, active_seconds, tokens, updated_at)
-VALUES(?, ?, ?, ?, ?)
+INSERT INTO session_budgets(session_id, steps, active_seconds, tokens, spend_usd, updated_at)
+VALUES(?, ?, ?, ?, ?, ?)
 ON CONFLICT(session_id) DO UPDATE SET
     steps = excluded.steps,
     active_seconds = excluded.active_seconds,
     tokens = excluded.tokens,
+    spend_usd = excluded.spend_usd,
     updated_at = excluded.updated_at`,
 		sessionID,
 		nullableCount(budget.Steps),
 		nullableCount(budget.ActiveSeconds),
 		nullableCount(budget.Tokens),
+		nullableFloat(budget.SpendUSD),
 		formatTime(updatedAt),
 	)
 	if err != nil {

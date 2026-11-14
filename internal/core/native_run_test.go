@@ -71,7 +71,7 @@ func TestToolTurnPersistsFinalCommentaryAndUsage(t *testing.T) {
 			if count != 1 {
 				t.Fatalf("commentary messages=%d, want one", count)
 			}
-			usage, err := app.Usage(context.Background(), core.UsageFilter{RunID: run.ID})
+			usage, err := app.Usage(context.Background(), core.UsageFilter{SessionID: session.ID})
 			if err != nil {
 				t.Fatal(err)
 			}

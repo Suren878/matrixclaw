@@ -89,7 +89,7 @@ func (d *Dispatcher) run(ctx context.Context, r Route) (Result, error) {
 	case CommandContext:
 		return d.handleContext(ctx, r)
 	case CommandUsage:
-		return d.handleUsage(ctx)
+		return d.handleUsage(ctx, r)
 	case CommandContinue:
 		return d.handleContinue(ctx)
 	case CommandBudget:

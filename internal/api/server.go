@@ -156,6 +156,7 @@ func (s *Server) routeTable() []route {
 		{"POST /v1/sessions/{id}/permission-rules", sessionInPath, s.handlePermissionRuleCreate},
 		{"GET /v1/sessions/{id}/context", open, s.handleSessionContext},
 		{"GET /v1/sessions/{id}/usage", open, s.handleSessionUsage},
+		{"GET /v1/usage", open, s.handleUsage},
 		{"GET /v1/sessions/{id}/budget", open, s.handleSessionBudget},
 		{"PUT /v1/sessions/{id}/budget", sessionInPath, s.handleSessionBudgetUpdate},
 		{"GET /v1/sessions/{id}/todo", open, s.handleSessionTodo},

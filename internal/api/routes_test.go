@@ -50,6 +50,7 @@ var clientRoutes = []struct {
 	{"POST", "/v1/sessions/s1/permission-rules", "POST /v1/sessions/{id}/permission-rules"},
 	{"GET", "/v1/sessions/s1/context", "GET /v1/sessions/{id}/context"},
 	{"GET", "/v1/sessions/s1/usage", "GET /v1/sessions/{id}/usage"},
+	{"GET", "/v1/usage?days=14", "GET /v1/usage"},
 	{"GET", "/v1/sessions/s1/budget", "GET /v1/sessions/{id}/budget"},
 	{"PUT", "/v1/sessions/s1/budget", "PUT /v1/sessions/{id}/budget"},
 	{"GET", "/v1/sessions/s1/todo", "GET /v1/sessions/{id}/todo"},

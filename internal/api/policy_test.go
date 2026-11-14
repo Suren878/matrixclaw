@@ -47,6 +47,7 @@ var routePolicies = map[string]string{
 	"POST /v1/sessions/{id}/permission-rules":                 "session(id)",
 	"GET /v1/sessions/{id}/context":                           "open",
 	"GET /v1/sessions/{id}/usage":                             "open",
+	"GET /v1/usage":                                           "open",
 	"GET /v1/sessions/{id}/budget":                            "open",
 	"PUT /v1/sessions/{id}/budget":                            "session(id)",
 	"GET /v1/sessions/{id}/todo":                              "open",
