@@ -131,6 +131,8 @@ type ToolResultPart struct {
 	OutputPath string `json:"output_path,omitempty"`
 	// Load names the deferred tools the result made callable.
 	Load []string `json:"load,omitempty"`
+	// DurationMillis is how long the tool ran; 0 when it did not run or was not timed.
+	DurationMillis int64 `json:"duration_ms,omitempty"`
 }
 
 // IsError reports whether the call failed.

@@ -72,15 +72,20 @@ type ToolBatch struct {
 }
 
 // Step is one successful model generation (a run_steps row). StopReason is a
-// provider stop reason or "compact" for a summary generation.
+// provider stop reason or "compact" for a summary generation. MessageID is
+// the reply it streamed ("" for a summary); Retries counts the attempts that
+// failed before it, RetryReason is the error kind of the last.
 type Step struct {
-	RunID      string
-	Model      string
-	Provider   string
-	Usage      providers.Usage
-	StopReason string
-	Latency    time.Duration
-	ToolCalls  int
+	RunID       string
+	Model       string
+	Provider    string
+	Usage       providers.Usage
+	StopReason  string
+	Latency     time.Duration
+	ToolCalls   int
+	MessageID   string
+	Retries     int
+	RetryReason string
 }
 
 // Admission is Authorize's answer for one call; Reason goes back to the model
@@ -230,6 +235,22 @@ type Hooks interface {
 	SessionStart(ctx context.Context, source string) string
 	Stop(ctx context.Context, reply string, active bool) string
 	PreCompact(ctx context.Context, trigger string)
+}
+
+// Spend checks the money limits a run counts against, before each step. A
+// check that fails is logged by the adapter and limits nothing.
+type Spend interface {
+	Check(ctx context.Context) SpendCheck
+}
+
+// SpendCheck names the first limit already spent in Reached, with Notice for
+// the user; otherwise Share is the used share of the nearest limit and Left
+// what remains of it. The zero value limits nothing.
+type SpendCheck struct {
+	Reached string
+	Notice  string
+	Share   float64
+	Left    string
 }
 
 // Verifier checks the session's goal when a run would end with a reply.

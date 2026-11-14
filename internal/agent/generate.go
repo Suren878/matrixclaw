@@ -26,18 +26,28 @@ type generation struct {
 const CompactStopReason = "compact"
 
 // recordStep stores one successful generation as a run step and counts its tokens
-// against the run's budget.
-func (r *run) recordStep(ctx context.Context, response providers.Response, stopReason string, latency time.Duration) {
+// against the run's budget; messageID is the reply it streamed, if any.
+func (r *run) recordStep(ctx context.Context, response providers.Response, stopReason string, latency time.Duration, messageID string) {
 	r.state.Tokens += response.Usage.PromptTokens + response.Usage.OutputTokens
 	r.Journal.RecordStep(ctx, Step{
-		RunID:      r.task.RunID,
-		Model:      response.Model,
-		Provider:   response.Provider,
-		Usage:      response.Usage,
-		StopReason: stopReason,
-		Latency:    latency,
-		ToolCalls:  len(response.ToolCalls),
+		RunID:       r.task.RunID,
+		Model:       response.Model,
+		Provider:    response.Provider,
+		Usage:       response.Usage,
+		StopReason:  stopReason,
+		Latency:     latency,
+		ToolCalls:   len(response.ToolCalls),
+		MessageID:   messageID,
+		Retries:     r.retries.count,
+		RetryReason: r.retries.reason,
 	})
+}
+
+// retries are the failed attempts of the generation withRetry is running and
+// the error kind of the last one.
+type retries struct {
+	count  int
+	reason string
 }
 
 // A failed generation is tried up to maxAttempts times. The waits double from
@@ -77,12 +87,15 @@ func retryDelay(err error, attempt int, waited time.Duration) (time.Duration, bo
 // settle, when set, cleans up after the failed attempt and may decline the retry.
 func (r *run) withRetry(ctx context.Context, attempt func() error, settle func(error) (bool, error)) error {
 	var waited time.Duration
+	r.retries = retries{}
 	for n := 0; ; n++ {
 		err := attempt()
 		delay, retry := retryDelay(err, n, waited)
 		if err == nil || !retry || ctx.Err() != nil {
 			return err
 		}
+		kind, _ := providers.ClassifyError(err)
+		r.retries = retries{count: n + 1, reason: string(kind)}
 		if settle != nil {
 			again, settleErr := settle(err)
 			if settleErr != nil {
@@ -114,7 +127,7 @@ func (m summaryModel) Generate(ctx context.Context, request providers.Request) (
 		var err error
 		response, latency, err = m.r.generateOnSlot(ctx, m.model, request)
 		if err == nil {
-			m.r.recordStep(ctx, response, CompactStopReason, latency)
+			m.r.recordStep(ctx, response, CompactStopReason, latency, "")
 		}
 		return err
 	}, nil)
@@ -243,7 +256,7 @@ func (r *run) generate(ctx context.Context, request providers.Request) (generati
 		r.Sink.Emit(Event{Kind: EventActivity, SessionID: r.task.SessionID, RunID: r.task.RunID})
 	}
 	if err == nil {
-		r.recordStep(ctx, response, stepStopReason(response), latency)
+		r.recordStep(ctx, response, stepStopReason(response), latency, gen.assistant.ID)
 	}
 	add(sanitizer.Flush())
 	if flushErr := flush(true); flushErr != nil {

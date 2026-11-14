@@ -74,7 +74,13 @@ func (r *run) prepareStep(ctx context.Context) (StopReason, error) {
 	if r.state.LoopRepeats >= loopStopRepeats {
 		return StopLoopDetected, r.appendEngineMessage(ctx, transcript.OriginEngineModel, r.state.loopStopText())
 	}
-	if reached := r.exhausted(); reached != "" {
+	spend := r.checkSpend(ctx)
+	if reached := r.exhausted(spend); reached != "" {
+		if spend.Reached == reached && spend.Notice != "" {
+			if err := r.appendEngineMessage(ctx, transcript.OriginEngine, spend.Notice); err != nil {
+				return "", err
+			}
+		}
 		return StopBudgetExhausted, r.appendEngineMessage(ctx, transcript.OriginEngineModel, budgetStopText(reached))
 	}
 	if r.outputExhausted() {
@@ -93,7 +99,7 @@ func (r *run) prepareStep(ctx context.Context) (StopReason, error) {
 		r.state.LoopWarned = true
 	}
 	if !r.state.WrapUpSent {
-		if left := r.remaining(); left != "" {
+		if left := r.remaining(spend); left != "" {
 			if err := r.appendEngineMessage(ctx, transcript.OriginEngine, wrapUpText(left)); err != nil {
 				return "", err
 			}
@@ -103,8 +109,17 @@ func (r *run) prepareStep(ctx context.Context) (StopReason, error) {
 	return "", nil
 }
 
-// exhausted describes the first budget limit the run has reached, or "".
-func (r *run) exhausted() string {
+// checkSpend asks the Spend port, when there is one.
+func (r *run) checkSpend(ctx context.Context) SpendCheck {
+	if r.Spend == nil {
+		return SpendCheck{}
+	}
+	return r.Spend.Check(ctx)
+}
+
+// exhausted describes the first budget limit the run has reached, spend
+// included, or "".
+func (r *run) exhausted(spend SpendCheck) string {
 	b := r.task.Budget
 	switch {
 	case b.Steps > 0 && r.state.Steps >= b.Steps:
@@ -114,13 +129,13 @@ func (r *run) exhausted() string {
 	case b.Tokens > 0 && r.state.Tokens >= b.Tokens:
 		return quantity(b.Tokens, "token")
 	default:
-		return ""
+		return spend.Reached
 	}
 }
 
 // remaining describes what is left of the most used limit once 80% of it is
 // used, or "".
-func (r *run) remaining() string {
+func (r *run) remaining(spend SpendCheck) string {
 	b := r.task.Budget
 	share, left := 0.0, ""
 	consider := func(used float64, text string) {
@@ -137,6 +152,9 @@ func (r *run) remaining() string {
 	}
 	if b.Tokens > 0 {
 		consider(float64(r.state.Tokens)/float64(b.Tokens), quantity(b.Tokens-r.state.Tokens, "token"))
+	}
+	if spend.Left != "" {
+		consider(spend.Share, spend.Left)
 	}
 	return left
 }

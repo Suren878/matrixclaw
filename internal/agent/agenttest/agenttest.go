@@ -483,7 +483,9 @@ type Fixture struct {
 	Hooks agent.Hooks
 	// Verifier, when set, checks the session goal.
 	Verifier agent.Verifier
-	ids      int
+	// Spend, when set, checks the run's money limits.
+	Spend agent.Spend
+	ids   int
 }
 
 // NewFixture returns fakes with the run's user message already journaled.
@@ -539,6 +541,7 @@ func (f *Fixture) Engine() *agent.Engine {
 		Todos:      f.Todos,
 		Hooks:      f.Hooks,
 		Verifier:   f.Verifier,
+		Spend:      f.Spend,
 		Now:        now,
 		Sleep:      sleep,
 		ModelSlots: f.ModelSlots,
