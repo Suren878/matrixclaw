@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -55,6 +56,10 @@ func TestHTTPServerGetsItsHeadersAndBearerToken(t *testing.T) {
 	cfg.Headers, cfg.BearerTokenEnv = map[string]string{"X-Team": "core"}, "DOCS_TOKEN"
 	if _, err := Connect(t.Context(), cfg, nil); err == nil || !strings.Contains(err.Error(), "DOCS_TOKEN is not set") {
 		t.Fatalf("connect with an unset variable = %v", err)
+	}
+	t.Setenv("DOCS_TOKEN", "wrong")
+	if _, err := Connect(t.Context(), cfg, nil); err == nil || !strings.Contains(err.Error(), "refused its Authorization") || errors.Is(err, ErrSignInRequired) {
+		t.Fatalf("connect with a wrong token = %v", err)
 	}
 	t.Setenv("DOCS_TOKEN", "s3cret")
 	session, err := Connect(t.Context(), cfg, nil)

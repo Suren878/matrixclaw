@@ -68,7 +68,8 @@ func connectTimeout(cfg ServerConfig) time.Duration {
 }
 
 // dial connects to the server; done is closed when the connection ends. An
-// http server refusing the connect with 401 asks for a sign-in.
+// http server without its own Authorization refusing the connect with 401
+// asks for a sign-in.
 func dial(ctx context.Context, cfg ServerConfig, auth *OAuth) (*sdk.ClientSession, <-chan struct{}, error) {
 	connectCtx, cancel := context.WithTimeout(ctx, connectTimeout(cfg))
 	defer cancel()
@@ -84,6 +85,9 @@ func dial(ctx context.Context, cfg ServerConfig, auth *OAuth) (*sdk.ClientSessio
 	}
 	conn, err := client.Connect(connectCtx, transport, nil)
 	if err != nil && refused.Load() {
+		if _, header := cfg.Headers["Authorization"]; header || cfg.BearerTokenEnv != "" {
+			return nil, nil, fmt.Errorf("mcp: connect %s: the server refused its Authorization (401)", textutil.FirstNonEmpty(cfg.Name, cfg.ID))
+		}
 		return nil, nil, fmt.Errorf("mcp: connect %s: %w", textutil.FirstNonEmpty(cfg.Name, cfg.ID), ErrSignInRequired)
 	}
 	if err != nil {
