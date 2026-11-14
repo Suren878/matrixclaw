@@ -327,7 +327,7 @@ func (o *OAuth) tokenRequest(ctx context.Context, record oauthRecord, form url.V
 	if err := json.Unmarshal(raw, &tokens); err != nil || tokens.AccessToken == "" {
 		return tokenResponse{}, errors.New("mcp oauth: the token response carries no access token")
 	}
-	if !strings.EqualFold(tokens.TokenType, "bearer") {
+	if tokens.TokenType != "" && !strings.EqualFold(tokens.TokenType, "bearer") {
 		return tokenResponse{}, fmt.Errorf("mcp oauth: unsupported token type %q", tokens.TokenType)
 	}
 	return tokens, nil
