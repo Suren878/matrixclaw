@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/modules/voice/realtime"
@@ -210,5 +211,39 @@ func TestSessionModelSwitchLeavesSetupAlone(t *testing.T) {
 	}
 	if saved, _ := setupStore.Load(); saved.ActiveProviderID != "fake" || saved.Providers[0].Model != "m1" || saved.Providers[1].Model != "o1" {
 		t.Fatalf("a session switch changed setup: %+v", saved)
+	}
+}
+
+func TestARunActsForTheRoleOfItsMessageAndARunNobodySentInherits(t *testing.T) {
+	server, st := newAPITestServer(t)
+	got := serveAs(server, core.RoleGuest, "POST", "/v1/messages", `{"session_id":"s1","text":"hello","role":"owner"}`)
+	var accepted core.AcceptRunResult
+	if err := json.Unmarshal(got.Body.Bytes(), &accepted); err != nil || got.Code != http.StatusAccepted || accepted.Run.Role != core.RoleGuest {
+		t.Fatalf("guest message: status %d, run %+v (%v)", got.Code, accepted.Run, err)
+	}
+	ctx := context.Background()
+	waitForRunEnd(t, st, accepted.Run.ID)
+
+	triggered, err := server.Core.AcceptTriggeredRun(ctx, core.HandleTriggeredRunInput{TriggerID: "job_1", SessionID: "s1", Text: "reminder"})
+	if err != nil || triggered.Run.Role != core.RoleGuest {
+		t.Fatalf("triggered run = %+v, %v; want it to act for the guest", triggered.Run, err)
+	}
+	waitForRunEnd(t, st, triggered.Run.ID)
+}
+
+// waitForRunEnd waits until the run with id has ended.
+func waitForRunEnd(t *testing.T, st *store.SQLiteStore, id string) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		run, err := st.GetRun(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if run.FinishedAt != nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("run %+v did not end", run)
+		}
 	}
 }

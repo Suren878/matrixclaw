@@ -10,6 +10,10 @@ import (
 	"github.com/Suren878/matrixclaw/internal/transcript"
 )
 
+// conversationClause keeps what the user and the assistant said: no tool
+// results, tool-call steps, engine notes or summaries.
+const conversationClause = `m.role IN ('user', 'assistant') AND m.origin = '' AND m.compaction_json = '' AND m.content <> ''`
+
 func (s *SQLiteStore) SearchMessages(ctx context.Context, filter core.SearchFilter) ([]core.SearchResult, error) {
 	query := buildFTSQuery(filter.Query)
 	if query == "" {
@@ -21,15 +25,31 @@ func (s *SQLiteStore) SearchMessages(ctx context.Context, filter core.SearchFilt
 	}
 	sqlQuery := `
 SELECT m.id, m.session_id, f.role,
-       snippet(message_fts, 1, '[', ']', '...', 12) AS snippet,
+       snippet(message_fts, 1, '[', ']', '...', 16) AS snippet,
        f.provider, f.model, bm25(message_fts) AS rank, m.created_at
 FROM message_fts f
 JOIN messages m ON m.seq = f.rowid
+JOIN sessions s ON s.id = m.session_id
 WHERE message_fts MATCH ?`
 	args := []any{query}
 	if filter.SessionID != "" {
 		sqlQuery += " AND m.session_id = ?"
 		args = append(args, filter.SessionID)
+	}
+	if filter.Conversation {
+		sqlQuery += " AND s.hidden = 0 AND " + conversationClause
+	}
+	if filter.WorkingDir != "" {
+		sqlQuery += " AND (s.working_dir = ? OR substr(s.working_dir, 1, length(?) + 1) = ? || '/')"
+		args = append(args, filter.WorkingDir, filter.WorkingDir, filter.WorkingDir)
+	}
+	if !filter.Since.IsZero() {
+		sqlQuery += " AND m.created_at >= ?"
+		args = append(args, formatTime(filter.Since))
+	}
+	if !filter.Until.IsZero() {
+		sqlQuery += " AND m.created_at < ?"
+		args = append(args, formatTime(filter.Until))
 	}
 	sqlQuery += "\nORDER BY rank\nLIMIT ?"
 	args = append(args, limit)
@@ -42,6 +62,18 @@ WHERE message_fts MATCH ?`
 		result.CreatedAt = mustParseTime(createdAt)
 		return result, nil
 	}, sqlQuery, args...)
+}
+
+// ListConversationAround returns, in seq order, up to before user and
+// assistant messages of the session before seq and up to after from seq on,
+// leaving out tool results, tool-call steps, engine notes and summaries.
+func (s *SQLiteStore) ListConversationAround(ctx context.Context, sessionID string, seq int64, before int, after int) ([]transcript.Message, error) {
+	columns := `m.id, m.session_id, m.run_id, m.role, m.origin, m.content, m.parts_json, m.model, m.provider, m.created_at, m.updated_at, m.seq, m.compaction_json`
+	return s.queryMessages(ctx, `
+SELECT * FROM (SELECT `+columns+` FROM messages m WHERE m.session_id = ? AND m.seq < ? AND `+conversationClause+` ORDER BY m.seq DESC LIMIT ?)
+UNION ALL
+SELECT * FROM (SELECT `+columns+` FROM messages m WHERE m.session_id = ? AND m.seq >= ? AND `+conversationClause+` ORDER BY m.seq ASC LIMIT ?)
+ORDER BY seq ASC`, sessionID, seq, before, sessionID, seq, after)
 }
 
 // upsertMessageSearch replaces the search row of a stored message; rows are
@@ -96,15 +128,22 @@ func messageSearchContent(message transcript.Message) string {
 	return strings.Join(parts, "\n")
 }
 
+// buildFTSQuery matches messages holding every word of query; a word ending
+// in * matches the words it starts.
 func buildFTSQuery(query string) string {
 	fields := strings.Fields(strings.TrimSpace(query))
 	terms := make([]string, 0, len(fields))
 	for _, field := range fields {
-		field = strings.Trim(field, `"`)
-		field = strings.ReplaceAll(field, `"`, `""`)
-		if field != "" {
-			terms = append(terms, `"`+field+`"`)
+		prefix := strings.HasSuffix(field, "*")
+		field = strings.ReplaceAll(strings.Trim(field, `"*`), `"`, `""`)
+		if field == "" {
+			continue
 		}
+		term := `"` + field + `"`
+		if prefix {
+			term += "*"
+		}
+		terms = append(terms, term)
 	}
 	return strings.Join(terms, " ")
 }

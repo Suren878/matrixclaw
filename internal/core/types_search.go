@@ -2,10 +2,18 @@ package core
 
 import "time"
 
+// SearchFilter selects the messages a search looks in. Conversation keeps
+// what the user and the assistant said in sessions clients list; WorkingDir
+// keeps sessions in that directory or below it; Since and Until bound when
+// a message was written.
 type SearchFilter struct {
-	Query     string
-	SessionID string
-	Limit     int
+	Query        string
+	SessionID    string
+	Conversation bool
+	WorkingDir   string
+	Since        time.Time
+	Until        time.Time
+	Limit        int
 }
 
 type SearchResult struct {

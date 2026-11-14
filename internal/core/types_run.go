@@ -62,14 +62,17 @@ type Run struct {
 	Client             string             `json:"client,omitempty"`
 	ExternalKey        string             `json:"external_key,omitempty"`
 	ClientCapabilities ClientCapabilities `json:"client_capabilities,omitempty"`
-	Trigger            RunTrigger         `json:"trigger,omitempty"`
-	ContinuesRunID     string             `json:"continues_run_id,omitempty"`
-	Status             RunStatus          `json:"status"`
-	StopReason         agent.StopReason   `json:"stop_reason,omitempty"`
-	Error              string             `json:"error,omitempty"`
-	StartedAt          time.Time          `json:"started_at"`
-	FinishedAt         *time.Time         `json:"finished_at,omitempty"`
-	UpdatedAt          time.Time          `json:"updated_at"`
+	// Role is who the run acts for: the role of the message it answers, or
+	// for a run nobody sent, that of the run it follows.
+	Role           Role             `json:"role,omitempty"`
+	Trigger        RunTrigger       `json:"trigger,omitempty"`
+	ContinuesRunID string           `json:"continues_run_id,omitempty"`
+	Status         RunStatus        `json:"status"`
+	StopReason     agent.StopReason `json:"stop_reason,omitempty"`
+	Error          string           `json:"error,omitempty"`
+	StartedAt      time.Time        `json:"started_at"`
+	FinishedAt     *time.Time       `json:"finished_at,omitempty"`
+	UpdatedAt      time.Time        `json:"updated_at"`
 }
 
 // RunStep is one model generation of a run; SaveRunStep assigns Step.
@@ -124,6 +127,7 @@ type SessionInput struct {
 	Client             string                   `json:"client,omitempty"`
 	ExternalKey        string                   `json:"external_key,omitempty"`
 	ClientCapabilities ClientCapabilities       `json:"client_capabilities,omitempty"`
+	Role               Role                     `json:"role,omitempty"`
 	DeliveryAddress    json.RawMessage          `json:"delivery_address,omitempty"`
 	ReplyOnce          bool                     `json:"reply_once,omitempty"`
 	WorkingDir         string                   `json:"working_dir,omitempty"`
@@ -150,6 +154,9 @@ type HandleMessageInput struct {
 	AllowAutoBindOne bool `json:"allow_auto_bind_one"`
 	// Continue starts a run that continues the session's latest run; Text is ignored.
 	Continue bool `json:"continue,omitempty"`
+	// Role is who sent the message; the API sets it from the request, never
+	// from the body.
+	Role Role `json:"-"`
 }
 
 type HandleTriggeredRunInput struct {

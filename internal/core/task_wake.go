@@ -127,7 +127,7 @@ func (c *Core) prepareWake(ctx context.Context, sessionID string, finished *Task
 		return nil, &wakeNotice{session: session, target: target, text: text}, nil
 	}
 	parts := transcript.NormalizeMessageParts(wakeRunText, nil)
-	run := clientRun(wakeRunText, parts, target.client, target.externalKey, target.capabilities, deliveryTo{Address: target.address})
+	run := clientRun(wakeRunText, parts, target.client, target.externalKey, target.capabilities, "", deliveryTo{Address: target.address})
 	run.Trigger = RunTriggerWake
 	result, err := c.createAcceptedRun(ctx, session, run)
 	if err != nil {

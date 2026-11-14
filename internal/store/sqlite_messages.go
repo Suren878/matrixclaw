@@ -325,7 +325,7 @@ func (s *SQLiteStore) AcceptMessage(ctx context.Context, message transcript.Mess
 
 const messageColumns = `id, session_id, run_id, role, origin, content, parts_json, model, provider, created_at, updated_at, seq, compaction_json`
 
-const runColumns = `id, session_id, user_message_id, client, external_key, client_capabilities_json, status, error, stop_reason, continues_run_id, trigger_kind, started_at, finished_at, updated_at`
+const runColumns = `id, session_id, user_message_id, client, external_key, client_capabilities_json, role, status, error, stop_reason, continues_run_id, trigger_kind, started_at, finished_at, updated_at`
 
 // insertMessage assigns the next database-wide seq in the same statement and returns it.
 func insertMessage(ctx context.Context, queryer sqlExecer, message transcript.Message) (int64, error) {
@@ -380,13 +380,14 @@ func scanMessage(scanner rowScanner) (transcript.Message, error) {
 func insertRun(ctx context.Context, execer sqlExecer, run core.Run) error {
 	_, err := execer.ExecContext(ctx, `
 INSERT INTO runs(`+runColumns+`)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		run.ID,
 		run.SessionID,
 		run.UserMessageID,
 		run.Client,
 		run.ExternalKey,
 		marshalClientCapabilities(run.ClientCapabilities),
+		string(run.Role),
 		string(run.Status),
 		run.Error,
 		string(run.StopReason),
@@ -405,13 +406,15 @@ func scanRun(scanner rowScanner) (core.Run, error) {
 	var stopReason string
 	var trigger string
 	var capabilitiesJSON string
+	var role string
 	var startedAt string
 	var finishedAt sql.NullString
 	var updatedAt string
-	if err := scanner.Scan(&run.ID, &run.SessionID, &run.UserMessageID, &run.Client, &run.ExternalKey, &capabilitiesJSON, &status, &run.Error, &stopReason, &run.ContinuesRunID, &trigger, &startedAt, &finishedAt, &updatedAt); err != nil {
+	if err := scanner.Scan(&run.ID, &run.SessionID, &run.UserMessageID, &run.Client, &run.ExternalKey, &capabilitiesJSON, &role, &status, &run.Error, &stopReason, &run.ContinuesRunID, &trigger, &startedAt, &finishedAt, &updatedAt); err != nil {
 		return core.Run{}, err
 	}
 	run.ClientCapabilities = unmarshalClientCapabilities(capabilitiesJSON)
+	run.Role = core.Role(role)
 	run.Status = core.RunStatus(status)
 	run.StopReason = agent.StopReason(stopReason)
 	run.Trigger = core.RunTrigger(trigger)

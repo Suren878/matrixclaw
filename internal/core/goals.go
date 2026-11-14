@@ -333,7 +333,7 @@ func (c *Core) prepareGoalRun(ctx context.Context, sessionID string, target wake
 	if err != nil {
 		return nil, nil, err
 	}
-	run := clientRun(goalRunText, transcript.NormalizeMessageParts(goalRunText, nil), target.client, target.externalKey, target.capabilities, deliveryTo{Address: target.address})
+	run := clientRun(goalRunText, transcript.NormalizeMessageParts(goalRunText, nil), target.client, target.externalKey, target.capabilities, "", deliveryTo{Address: target.address})
 	run.Trigger, run.ContinuesRunID = RunTriggerGoal, continues
 	result, err := c.createAcceptedRun(ctx, session, run)
 	if err != nil {

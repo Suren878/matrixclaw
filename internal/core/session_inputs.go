@@ -45,6 +45,7 @@ type newRun struct {
 	Client         string
 	ExternalKey    string
 	Capabilities   ClientCapabilities
+	Role           Role
 	Deliver        bool
 	To             deliveryTo
 	ContinuesRunID string
@@ -52,8 +53,28 @@ type newRun struct {
 }
 
 // clientRun is a run answering a client's message, delivered back to it.
-func clientRun(text string, parts []transcript.MessagePart, client string, externalKey string, capabilities ClientCapabilities, to deliveryTo) newRun {
-	return newRun{Text: text, Parts: parts, Client: client, ExternalKey: externalKey, Capabilities: capabilities, Deliver: capabilities.ReceivesDeliveries, To: to}
+func clientRun(text string, parts []transcript.MessagePart, client string, externalKey string, capabilities ClientCapabilities, role Role, to deliveryTo) newRun {
+	return newRun{Text: text, Parts: parts, Client: client, ExternalKey: externalKey, Capabilities: capabilities, Role: role, Deliver: capabilities.ReceivesDeliveries, To: to}
+}
+
+// runRole is who a run accepted in session acts for: role when its message
+// names one, else the role of the session's latest run, else of the parent
+// session's latest run (a subagent's first run), else the owner.
+func (c *Core) runRole(ctx context.Context, session Session, role Role) (Role, error) {
+	for _, id := range []string{session.ID, session.ParentSessionID} {
+		if role != "" || id == "" {
+			break
+		}
+		latest, err := c.store.GetLatestRunBySession(ctx, id)
+		if err == nil {
+			role = latest.Role
+			break
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return "", err
+		}
+	}
+	return cmp.Or(role, RoleOwner), nil
 }
 
 // deliveryTo is where in a client a run's reply goes; ReplyOnce addresses take
@@ -64,6 +85,10 @@ type deliveryTo struct {
 }
 
 func (c *Core) createAcceptedRun(ctx context.Context, session Session, in newRun) (AcceptRunResult, error) {
+	role, err := c.runRole(ctx, session, in.Role)
+	if err != nil {
+		return AcceptRunResult{}, err
+	}
 	autoTitle := c.firstMessageAutoTitle(ctx, session, in.Text)
 	now := c.now().UTC()
 	runID := cmp.Or(in.RunID, c.newID("run"))
@@ -86,6 +111,7 @@ func (c *Core) createAcceptedRun(ctx context.Context, session Session, in newRun
 		Client:             in.Client,
 		ExternalKey:        in.ExternalKey,
 		ClientCapabilities: in.Capabilities,
+		Role:               role,
 		ContinuesRunID:     in.ContinuesRunID,
 		Trigger:            in.Trigger,
 		Status:             RunStatusAccepted,
@@ -138,6 +164,7 @@ func (c *Core) createPendingSessionInput(ctx context.Context, session Session, a
 		Client:             input.Client,
 		ExternalKey:        input.ExternalKey,
 		ClientCapabilities: input.ClientCapabilities,
+		Role:               input.Role,
 		DeliveryAddress:    cloneRawMessage(input.DeliveryAddress),
 		ReplyOnce:          input.ReplyOnce,
 		WorkingDir:         input.WorkingDir,
@@ -209,7 +236,7 @@ func (c *Core) consumeNextPendingSessionInput(ctx context.Context, sessionID str
 
 func (c *Core) consumeSessionInputAsRun(ctx context.Context, session Session, input SessionInput) (AcceptRunResult, error) {
 	parts := transcript.NormalizeMessageParts(input.Text, input.Parts)
-	result, err := c.createAcceptedRun(ctx, session, clientRun(input.Text, parts, input.Client, input.ExternalKey, input.ClientCapabilities, deliveryTo{input.DeliveryAddress, input.ReplyOnce}))
+	result, err := c.createAcceptedRun(ctx, session, clientRun(input.Text, parts, input.Client, input.ExternalKey, input.ClientCapabilities, input.Role, deliveryTo{input.DeliveryAddress, input.ReplyOnce}))
 	if err != nil {
 		return AcceptRunResult{}, err
 	}

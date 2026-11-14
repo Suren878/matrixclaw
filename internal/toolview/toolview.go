@@ -68,7 +68,7 @@ var specs = map[string]spec{
 	"repo_map":                 {title: "Repo Map", verb: "Mapping repository", extra: []string{"focus_files", "focus_symbols"}, detail: func(params map[string]any) string { return cmp.Or(Value(params, "path"), ".") }},
 	"web_search":               {title: "Search Web", verb: "Searching web", primary: []string{"query"}, extra: []string{"limit"}},
 	"web_fetch":                {title: "Fetch Web Page", verb: "Fetching web page", primary: []string{"url"}},
-	"session_search":           {title: "Search Sessions", verb: "Searching sessions", primary: []string{"query"}, extra: []string{"session_id", "limit"}},
+	"session_search":           {title: "Search Sessions", verb: "Searching sessions", primary: []string{"query", "message_id"}, extra: []string{"session_id", "working_dir", "since", "until", "limit"}},
 	"skill_search":             {title: "Search Skills", verb: "Searching skills", primary: []string{"query"}, extra: []string{"session_id", "limit"}},
 	"skill_view":               {title: "Skill View", verb: "Viewing skill", primary: []string{"id"}},
 	"skill_use":                {title: "Skill Use", verb: "Loading skill", primary: []string{"id"}},

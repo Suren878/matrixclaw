@@ -31,9 +31,12 @@ var memorySuggestionsSQL string
 //go:embed migrations/008_memory_index.sql
 var memoryIndexSQL string
 
+//go:embed migrations/009_session_state.sql
+var sessionStateSQL string
+
 // migrations are applied in order; a database at user_version n has applied
 // the first n. 001_init.sql is the base schema a v0.2 database is converted to.
-var migrations = []string{initSchemaSQL, fileCheckpointsSQL, sessionKindSQL, sessionGoalsSQL, subagentAgentsSQL, automationSkillsSQL, memorySuggestionsSQL, memoryIndexSQL}
+var migrations = []string{initSchemaSQL, fileCheckpointsSQL, sessionKindSQL, sessionGoalsSQL, subagentAgentsSQL, automationSkillsSQL, memorySuggestionsSQL, memoryIndexSQL, sessionStateSQL}
 
 // schemaVersion is the user_version of a database this binary has migrated.
 var schemaVersion = len(migrations)

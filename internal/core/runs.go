@@ -75,7 +75,7 @@ func (c *Core) acceptUnderGate(ctx context.Context, session Session, input Handl
 	defer gate.Unlock()
 	active, err := c.store.GetActiveRunBySession(ctx, session.ID)
 	if errors.Is(err, ErrNotFound) {
-		result, err := c.createAcceptedRun(ctx, session, clientRun(text, parts, input.Client, input.ExternalKey, input.ClientCapabilities, deliveryTo{input.DeliveryAddress, input.ReplyOnce}))
+		result, err := c.createAcceptedRun(ctx, session, clientRun(text, parts, input.Client, input.ExternalKey, input.ClientCapabilities, input.Role, deliveryTo{input.DeliveryAddress, input.ReplyOnce}))
 		if err != nil {
 			return AcceptRunResult{}, acceptFollowUp{}, err
 		}
