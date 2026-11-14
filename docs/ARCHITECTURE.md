@@ -25,7 +25,7 @@ flowchart LR
 
 | Path | What it holds |
 |---|---|
-| `cmd/matrixclaw` | CLI entry: setup, TUI, `service`, `providers`, `agents`, `mcp serve`, `skills`, `update`, `doctor` (code in `internal/clientcmd`) |
+| `cmd/matrixclaw` | CLI entry: setup, TUI, `service`, `providers`, `agents`, `mcp serve`, `skills`, `eval`, `update`, `doctor` (code in `internal/clientcmd`) |
 | `cmd/matrixclawd` | daemon entry (code in `internal/daemoncmd`) |
 | `cmd/matrixclaw-telephony-gateway` | optional Asterisk/SIP to realtime voice bridge (`internal/telephony/gateway`) |
 | `clients/terminal` | setup wizard (`setup`), chat TUI (`chat/runtime`), read model (`chat/readmodel`), widgets (`ui`), colour tokens (`theme`) |
@@ -61,6 +61,7 @@ flowchart LR
 | `internal/setup` | typed `setup.json`, provider config, service files |
 | `internal/store` | SQLite persistence (see [STORAGE.md](STORAGE.md)) |
 | `internal/toolview` | how a tool call is shown, shared by the TUI and Telegram |
+| `internal/evals`, `evals` | the agent eval harness behind `matrixclaw eval` (isolated daemon, tasks, result files, reports) and its task suite (see [EVALS.md](EVALS.md)) |
 | `internal/updater`, `internal/version` | self-update and build stamps |
 | `internal/safego`, `internal/textutil`, `internal/ids`, `internal/xdg` | leaf helpers |
 

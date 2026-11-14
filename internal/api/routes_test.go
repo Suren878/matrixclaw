@@ -78,6 +78,7 @@ var clientRoutes = []struct {
 
 	// Runs, tasks, approvals, rules, tools.
 	{"GET", "/v1/runs/r1", "GET /v1/runs/{id}"},
+	{"GET", "/v1/runs/r1/steps", "GET /v1/runs/{id}/steps"},
 	{"GET", "/v1/runs/r1/progress", "GET /v1/runs/{id}/progress"},
 	{"POST", "/v1/runs/r1/cancel", "POST /v1/runs/{id}/cancel"},
 	{"GET", "/v1/tasks/t1", "GET /v1/tasks/{id}"},

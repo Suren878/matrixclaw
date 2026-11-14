@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Agent evals.** `matrixclaw eval run SUITE` measures the native agent on
+  real tasks with a chosen provider and model: each task's fixture is copied
+  to a scratch git repository, the prompt runs in a `full_auto` session of an
+  isolated daemon (its own setup, database and port, never the live install)
+  and a check script decides pass or fail. Per task it records the run's
+  status, stop reason, steps, tokens and time in a JSON result file;
+  `matrixclaw eval report` compares result files per model or label. The
+  repository ships 17 offline Go, Python and shell tasks in `evals/`. See
+  [Evals](docs/EVALS.md).
+
 ## v0.2.4
 
 - **Choose the image generator in chat.** The assistant asks for an image

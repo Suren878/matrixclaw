@@ -1,0 +1,16 @@
+{
+  "id": "o-17",
+  "customer_name": "Ada",
+  "lines": [
+    {
+      "sku": "tea",
+      "quantity": 2
+    },
+    {
+      "sku": "cup",
+      "quantity": 1
+    }
+  ],
+  "total_cents": 1250,
+  "created_at": "2026-03-01T09:30:00Z"
+}

@@ -1,0 +1,11 @@
+2026/11/02 03:14:07 starting service
+panic: runtime error: index out of range [1] with length 1
+
+goroutine 1 [running]:
+example.com/service/config.parseLine(...)
+	/srv/service/config/parse.go:27
+example.com/service/config.Parse({0x4f2c40, 0xc000012028})
+	/srv/service/config/parse.go:20 +0x2b4
+main.main()
+	/srv/service/main.go:17 +0x8d
+exit status 2
