@@ -178,6 +178,35 @@ type MCPConfigResponse struct {
 	SignIn map[string]string `json:"sign_in,omitempty"`
 }
 
+// MCPPrompt is a prompt template a connected server offers.
+type MCPPrompt struct {
+	Server      string              `json:"server"`
+	Name        string              `json:"name"`
+	Title       string              `json:"title,omitempty"`
+	Description string              `json:"description,omitempty"`
+	Arguments   []MCPPromptArgument `json:"arguments,omitempty"`
+}
+
+type MCPPromptArgument struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+type MCPPromptsResponse struct {
+	Prompts []MCPPrompt `json:"prompts"`
+}
+
+// MCPPromptRequest fills a prompt's arguments; MCPPromptResponse is the text
+// it renders to.
+type MCPPromptRequest struct {
+	Arguments map[string]string `json:"arguments,omitempty"`
+}
+
+type MCPPromptResponse struct {
+	Text string `json:"text"`
+}
+
 // Sign-in states of MCPConfigResponse.SignIn.
 const (
 	MCPSignedIn       = "signed_in"

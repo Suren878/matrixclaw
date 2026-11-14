@@ -77,3 +77,22 @@ func (c *Client) SignOutMCPServer(ctx context.Context, serverID string) (setup.M
 	}
 	return response, nil
 }
+
+// MCPPrompts lists the prompts of the connected MCP servers.
+func (c *Client) MCPPrompts(ctx context.Context) ([]setup.MCPPrompt, error) {
+	var response setup.MCPPromptsResponse
+	if err := c.doJSON(ctx, http.MethodGet, "/v1/modules/mcp/prompts", nil, &response); err != nil {
+		return nil, err
+	}
+	return response.Prompts, nil
+}
+
+// RenderMCPPrompt renders a server's prompt with its arguments.
+func (c *Client) RenderMCPPrompt(ctx context.Context, serverID, name string, args map[string]string) (string, error) {
+	var response setup.MCPPromptResponse
+	path := "/v1/modules/mcp/" + escapedPath(serverID) + "/prompts/" + escapedPath(name)
+	if err := c.doJSON(ctx, http.MethodPost, path, setup.MCPPromptRequest{Arguments: args}, &response); err != nil {
+		return "", err
+	}
+	return response.Text, nil
+}

@@ -2,13 +2,14 @@
 
 matrixclaw speaks the Model Context Protocol in both directions:
 
-- as an **MCP client**, the daemon connects MCP servers you configure and offers
-  their tools to the assistant as ordinary matrixclaw tools;
+- as an **MCP client**, the daemon connects MCP servers you configure, offers
+  their tools to the assistant as ordinary matrixclaw tools, lets it read
+  their resources and lets you send their prompts with `/prompts`;
 - as an **MCP server**, `matrixclaw mcp serve` offers matrixclaw's tools to
   another MCP host over stdio.
 
-Only tools are bridged. MCP prompts, resources, roots, elicitation and sampling
-are not.
+Tools, resources and prompts are bridged. Roots, elicitation, sampling and
+resource subscriptions are not.
 
 ## MCP client
 
@@ -137,6 +138,29 @@ tools already start with its own name doubles it (`mcp_browser_browser_click`).
 
 Text and structured results are passed to the model. Image and audio results
 reach it only as a placeholder such as `<image mime=image/png bytes=48213>`.
+
+### Resources
+
+When a connected server declares resources, the assistant gets two tools for
+all such servers:
+
+- `list_mcp_resources {server, cursor}` lists a server's resources (URI, name,
+  type, description) and its resource templates, one page at a time;
+- `read_mcp_resource {server, uri}` reads one: text as it is, binary contents
+  as a placeholder with type and size.
+
+Both are read-only: they never ask, run in plan mode and in read-only
+subagents, and rerun after a restart. Their permission subjects are
+`<server>__list_resources` and `<server>__read_resource`, so a rule on a
+server's tools (`deny mcp github__*`) covers its resources.
+
+### Prompts
+
+A server's prompts are templates the user picks, not something the model
+calls, so they are a command rather than a skill: `/prompts` lists the prompts
+of the connected servers; picking one fills its arguments in a form (required
+ones are marked) and sends what the server renders as your message in the
+current session. Only the owner renders prompts.
 
 ### Approvals and permission rules
 

@@ -16,12 +16,12 @@ import (
 // it carries no API token, so the auth check lets it through.
 const mcpOAuthCallbackPath = "/v1/mcp/oauth/callback"
 
-// errMCPSignInUnavailable answers sign-in routes of an API without the module.
-var errMCPSignInUnavailable = errors.New("mcp sign-in is not available")
+// errMCPUnavailable answers the MCP module's routes of an API without it.
+var errMCPUnavailable = errors.New("the MCP module is not available")
 
 func (s *Server) handleMCPSignIn(w http.ResponseWriter, r *http.Request) {
 	if s.Modules.MCP == nil {
-		writeError(w, withStatus(http.StatusServiceUnavailable, errMCPSignInUnavailable))
+		writeError(w, withStatus(http.StatusServiceUnavailable, errMCPUnavailable))
 		return
 	}
 	cfg, err := s.Setup.Load()
@@ -44,7 +44,7 @@ func (s *Server) handleMCPSignInComplete(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if s.Modules.MCP == nil {
-		writeError(w, withStatus(http.StatusServiceUnavailable, errMCPSignInUnavailable))
+		writeError(w, withStatus(http.StatusServiceUnavailable, errMCPUnavailable))
 		return
 	}
 	callback, err := mcpbridge.ParseCallback(request.CallbackURL)
@@ -69,7 +69,7 @@ func (s *Server) handleMCPOAuthCallback(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	if s.Modules.MCP == nil {
-		writeCallbackPage(w, http.StatusServiceUnavailable, errMCPSignInUnavailable.Error())
+		writeCallbackPage(w, http.StatusServiceUnavailable, errMCPUnavailable.Error())
 		return
 	}
 	serverID, err := s.Modules.MCP.CompleteSignIn(r.Context(), r.URL.Query())
@@ -91,7 +91,7 @@ func writeCallbackPage(w http.ResponseWriter, status int, text string) {
 
 func (s *Server) handleMCPSignOut(w http.ResponseWriter, r *http.Request) {
 	if s.Modules.MCP == nil {
-		writeError(w, withStatus(http.StatusServiceUnavailable, errMCPSignInUnavailable))
+		writeError(w, withStatus(http.StatusServiceUnavailable, errMCPUnavailable))
 		return
 	}
 	cfg, err := s.Setup.Load()

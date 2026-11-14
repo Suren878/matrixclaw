@@ -246,3 +246,17 @@ func Approve(t *testing.T, address string) string {
 	}
 	return res.Header.Get("Location")
 }
+
+// AddDocs gives server a resource docs://readme, a template docs://{page}
+// and a prompt "review" taking a required "topic".
+func AddDocs(server *sdk.Server) {
+	server.AddResource(&sdk.Resource{URI: "docs://readme", Name: "readme", MIMEType: "text/markdown", Description: "How to start."}, func(_ context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
+		return &sdk.ReadResourceResult{Contents: []*sdk.ResourceContents{{URI: req.Params.URI, MIMEType: "text/markdown", Text: "# Readme\nRun make."}}}, nil
+	})
+	server.AddResourceTemplate(&sdk.ResourceTemplate{URITemplate: "docs://{page}", Name: "page"}, func(_ context.Context, req *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
+		return &sdk.ReadResourceResult{Contents: []*sdk.ResourceContents{{URI: req.Params.URI, Text: "page " + req.Params.URI}}}, nil
+	})
+	server.AddPrompt(&sdk.Prompt{Name: "review", Description: "Review a topic.", Arguments: []*sdk.PromptArgument{{Name: "topic", Required: true}}}, func(_ context.Context, req *sdk.GetPromptRequest) (*sdk.GetPromptResult, error) {
+		return &sdk.GetPromptResult{Messages: []*sdk.PromptMessage{{Role: "user", Content: &sdk.TextContent{Text: "Review " + req.Params.Arguments["topic"] + " carefully."}}}}, nil
+	})
+}

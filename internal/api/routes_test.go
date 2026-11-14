@@ -120,6 +120,8 @@ var clientRoutes = []struct {
 	{"DELETE", "/v1/modules/mcp/github/sign-in", "DELETE /v1/modules/mcp/{id}/sign-in"},
 	{"POST", "/v1/modules/mcp/sign-in/complete", "POST /v1/modules/mcp/sign-in/complete"},
 	{"GET", "/v1/mcp/oauth/callback?state=s&code=c", "GET /v1/mcp/oauth/callback"},
+	{"GET", "/v1/modules/mcp/prompts", "GET /v1/modules/mcp/prompts"},
+	{"POST", "/v1/modules/mcp/github/prompts/review%2Fpr", "POST /v1/modules/mcp/{id}/prompts/{name}"},
 	{"GET", "/v1/modules/skills?include_archived=1", "GET /v1/modules/skills"},
 	{"GET", "/v1/modules/skills?order=usage", "GET /v1/modules/skills"},
 	{"POST", "/v1/modules/skills", "POST /v1/modules/skills"},

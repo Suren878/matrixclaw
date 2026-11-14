@@ -26,23 +26,16 @@ type ExtraServer func(setup.Config) (setup.MCPServerConfig, bool)
 type Module struct {
 	extra    ExtraServer
 	auth     *mcpbridge.OAuth
-	connect  func(context.Context, mcpbridge.ServerConfig) (session, error)
+	connect  func(context.Context, mcpbridge.ServerConfig) (*mcpbridge.Session, error)
 	mu       sync.RWMutex
 	enabled  bool
 	sessions map[string]connected
 	failed   map[string]string
 }
 
-type session interface {
-	Name() string
-	Tools() []tools.Executor
-	Alive() bool
-	Close() error
-}
-
 type connected struct {
 	config  mcpbridge.ServerConfig
-	session session
+	session *mcpbridge.Session
 	tools   []tools.Executor
 }
 
@@ -52,7 +45,7 @@ func New(extra ExtraServer, auth *mcpbridge.OAuth) *Module {
 	return &Module{
 		extra: extra,
 		auth:  auth,
-		connect: func(ctx context.Context, cfg mcpbridge.ServerConfig) (session, error) {
+		connect: func(ctx context.Context, cfg mcpbridge.ServerConfig) (*mcpbridge.Session, error) {
 			return mcpbridge.Connect(ctx, cfg, auth)
 		},
 		sessions: map[string]connected{},
@@ -180,12 +173,18 @@ func (m *Module) connectedServers() []connected {
 	return out
 }
 
+// Tools are the servers' tools, then the resource tools when a server
+// serves resources.
 func (m *Module) Tools() []tools.Executor {
 	out := []tools.Executor{}
+	var readers []*mcpbridge.Session
 	for _, conn := range m.connectedServers() {
 		out = append(out, conn.tools...)
+		if conn.session.ServesResources() {
+			readers = append(readers, conn.session)
+		}
 	}
-	return out
+	return append(out, mcpbridge.ResourceTools(readers)...)
 }
 
 func (m *Module) Status(context.Context) modules.Status {

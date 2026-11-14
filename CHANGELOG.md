@@ -14,6 +14,10 @@
   pasting the address it ends on. Tokens are kept in `mcp-oauth.json` in the
   auth directory, not in setup.json. Servers without dynamic registration
   take `oauth_client_id` and `oauth_client_secret`.
+- **MCP resources and prompts.** The assistant lists and reads the resources
+  of connected MCP servers with the read-only `list_mcp_resources` and
+  `read_mcp_resource`. `/prompts` sends a server's prompt, its arguments
+  filled in a form, as your message.
 
 ## v0.2.4
 

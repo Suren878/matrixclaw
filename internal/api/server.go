@@ -223,6 +223,8 @@ func (s *Server) routeTable() []route {
 		{"DELETE /v1/modules/mcp/{id}/sign-in", owner, s.handleMCPSignOut},
 		{"POST /v1/modules/mcp/sign-in/complete", owner, s.handleMCPSignInComplete},
 		{"GET " + mcpOAuthCallbackPath, open, s.handleMCPOAuthCallback},
+		{"GET /v1/modules/mcp/prompts", open, s.handleMCPPrompts},
+		{"POST /v1/modules/mcp/{id}/prompts/{name}", owner, s.handleMCPPromptRender},
 		{"GET /v1/modules/skills", open, s.handleSkills},
 		{"POST /v1/modules/skills", owner, s.handleSkillInstall},
 		{"POST /v1/modules/skills/drafts", owner, s.handleSkillDraft},

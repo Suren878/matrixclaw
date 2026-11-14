@@ -113,6 +113,8 @@ var routePolicies = map[string]string{
 	"DELETE /v1/modules/mcp/{id}/sign-in":          "owner",
 	"POST /v1/modules/mcp/sign-in/complete":        "owner",
 	"GET /v1/mcp/oauth/callback":                   "open",
+	"GET /v1/modules/mcp/prompts":                  "open",
+	"POST /v1/modules/mcp/{id}/prompts/{name}":     "owner",
 	"GET /v1/modules/skills":                       "open",
 	"POST /v1/modules/skills":                      "owner",
 	"POST /v1/modules/skills/drafts":               "owner",
