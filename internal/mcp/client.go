@@ -233,11 +233,11 @@ func (e *remoteToolExecutor) Execute(ctx context.Context, call tools.Call) (tool
 	if err != nil {
 		return tools.Result{}, fmt.Errorf("mcp: call %s: %w", e.remoteName, err)
 	}
-	content := ResultContent(result)
-	if content == "" {
+	content, images := ResultContent(result)
+	if content == "" && len(images) == 0 {
 		content = "MCP tool returned no content."
 	}
-	out := tools.Result{Content: content, Status: tools.ResultStatusSuccess}
+	out := tools.Result{Content: content, Images: images, Status: tools.ResultStatusSuccess}
 	if result != nil && result.IsError {
 		out.Status = tools.ResultStatusError
 	}

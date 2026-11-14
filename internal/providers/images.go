@@ -45,3 +45,30 @@ func bareMediaType(mimeType string) string {
 	}
 	return mimeType
 }
+
+// ToolImagesAfterResults moves the images of tool results into one user
+// message after the results of their step, for APIs whose tool results carry
+// text only. messages itself is not changed.
+func ToolImagesAfterResults(messages []Message) []Message {
+	out := make([]Message, 0, len(messages))
+	var pending []ImageContent
+	flush := func() {
+		if len(pending) > 0 {
+			out = append(out, Message{Role: "user", Content: "Images from the tool results above:", Images: pending})
+			pending = nil
+		}
+	}
+	for _, message := range messages {
+		isResult := strings.EqualFold(strings.TrimSpace(message.Role), "tool")
+		if !isResult {
+			flush()
+		}
+		if isResult && len(message.Images) > 0 {
+			pending = append(pending, message.Images...)
+			message.Images = nil
+		}
+		out = append(out, message)
+	}
+	flush()
+	return out
+}

@@ -38,6 +38,11 @@ func normalizeConfig(cfg Config) Config {
 	}
 
 	cfg.Providers = configured
+	var fallbacks []ModelRef
+	for _, ref := range cfg.FallbackModels {
+		fallbacks = append(fallbacks, ModelRef{Provider: providers.CanonicalProviderID(ref.Provider), Model: strings.TrimSpace(ref.Model)})
+	}
+	cfg.FallbackModels = fallbacks
 	if active, ok := activeProviderFromConfig(cfg); ok {
 		cfg.ActiveProviderID = active.ID
 	} else {

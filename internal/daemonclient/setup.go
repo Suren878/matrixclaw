@@ -39,3 +39,22 @@ func (c *Client) DeleteSetupProvider(ctx context.Context, providerID string) err
 	path := "/v1/setup/providers/" + escapedPath(providerID) + "?" + c.clientQuery()
 	return c.doJSON(ctx, http.MethodDelete, path, nil, &response)
 }
+
+// SetupFallbacks lists the fallback models in order.
+func (c *Client) SetupFallbacks(ctx context.Context) ([]setup.ModelRef, error) {
+	var response setup.FallbackModelsBody
+	if err := c.doJSON(ctx, http.MethodGet, "/v1/setup/fallbacks", nil, &response); err != nil {
+		return nil, err
+	}
+	return response.Fallbacks, nil
+}
+
+// SetSetupFallbacks replaces the fallback models and returns them as saved.
+func (c *Client) SetSetupFallbacks(ctx context.Context, fallbacks []setup.ModelRef) ([]setup.ModelRef, error) {
+	var response setup.FallbackModelsBody
+	path := "/v1/setup/fallbacks?" + c.clientQuery()
+	if err := c.doJSON(ctx, http.MethodPut, path, setup.FallbackModelsBody{Fallbacks: fallbacks}, &response); err != nil {
+		return nil, err
+	}
+	return response.Fallbacks, nil
+}

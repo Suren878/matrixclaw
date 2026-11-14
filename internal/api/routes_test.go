@@ -21,6 +21,8 @@ var clientRoutes = []struct {
 	{"PATCH", "/v1/setup/providers/openai?client=ios", "PATCH /v1/setup/providers/{id}"},
 	{"DELETE", "/v1/setup/providers/openai", "DELETE /v1/setup/providers/{id}"},
 	{"POST", "/v1/setup/providers/openai/models", "POST /v1/setup/providers/{id}/models"},
+	{"GET", "/v1/setup/fallbacks", "GET /v1/setup/fallbacks"},
+	{"PUT", "/v1/setup/fallbacks?client=telegram", "PUT /v1/setup/fallbacks"},
 	{"GET", "/v1/session-providers", "GET /v1/session-providers"},
 	{"GET", "/v1/external-agents", "GET /v1/external-agents"},
 	{"PATCH", "/v1/external-agents/codex", "PATCH /v1/external-agents/{id}"},

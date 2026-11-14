@@ -29,7 +29,7 @@ func TestStreamedRequestAsksForUsage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := providers.WithTextStream(context.Background(), func(string) error { return nil })
+	ctx := providers.WithStream(context.Background(), func(providers.Delta) error { return nil })
 	response, err := runtime.Generate(ctx, providers.Request{Messages: []providers.Message{{Role: "user", Content: "hello"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestGenerateRetriesWithoutRejectedStreamOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := providers.WithTextStream(context.Background(), func(string) error { return nil })
+	ctx := providers.WithStream(context.Background(), func(providers.Delta) error { return nil })
 	response, err := runtime.Generate(ctx, providers.Request{Messages: []providers.Message{{Role: "user", Content: "hello"}}})
 	if err != nil || response.Text != "ok" || calls != 2 {
 		t.Fatalf("response=%+v err=%v calls=%d", response, err, calls)

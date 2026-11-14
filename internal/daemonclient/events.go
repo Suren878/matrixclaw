@@ -82,6 +82,12 @@ func (e LiveEvent) DecodeContextUsage() (core.ContextUsage, error) {
 	return usage, err
 }
 
+func (e LiveEvent) DecodeRunActivity() (core.RunActivity, error) {
+	var activity core.RunActivity
+	err := json.Unmarshal(e.Payload, &activity)
+	return activity, err
+}
+
 // SubscribeEvents streams the session's live events; it returns once the
 // daemon has registered the subscription.
 func (c *Client) SubscribeEvents(ctx context.Context, sessionID string) (<-chan LiveEvent, <-chan error, error) {

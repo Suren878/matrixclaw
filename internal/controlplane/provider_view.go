@@ -36,6 +36,7 @@ func providerPickerItems(items []setup.ProviderSetupItem, session core.Session, 
 	if owner {
 		out = append(out,
 			PickerItem{ID: "default", Title: "Default for new sessions", Command: providerDefault.command(), Role: PickerItemRoleAction},
+			PickerItem{ID: "fallback", Title: "Fallback models", Command: providerFallbacks.command(), Role: PickerItemRoleAction},
 			PickerItem{ID: "custom", Title: "Custom Provider", Command: providerCustom.command(), Role: PickerItemRoleAction},
 		)
 	}

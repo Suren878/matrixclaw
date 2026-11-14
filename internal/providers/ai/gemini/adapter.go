@@ -149,7 +149,11 @@ func (r *Runtime) generatePayload(request providers.Request) generateContentRequ
 	}
 
 	toolNames := map[string]string{}
-	for _, message := range request.Messages {
+	messages := request.Messages
+	if !functionResponseMedia(r.Model) {
+		messages = providers.ToolImagesAfterResults(messages)
+	}
+	for _, message := range messages {
 		content := encodeMessage(message, toolNames)
 		if len(content.Parts) > 0 {
 			payload.Contents = appendGeminiContent(payload.Contents, content)
@@ -217,6 +221,7 @@ func encodeMessage(message providers.Message, toolNames map[string]string) gemin
 				FunctionResponse: &geminiFunctionResponse{
 					Name:     name,
 					Response: map[string]any{key: strings.TrimSpace(message.Content)},
+					Parts:    functionResponseImages(message.Images),
 				},
 			}},
 		}
@@ -247,6 +252,29 @@ func encodeMessage(message providers.Message, toolNames map[string]string) gemin
 		Role:  normalizeGeminiRole(message.Role),
 		Parts: parts,
 	}
+}
+
+// functionResponseMedia reports a model whose function responses carry
+// images: Gemini 3 and later.
+func functionResponseMedia(model string) bool {
+	model = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(model), "models/"))
+	version, ok := strings.CutPrefix(model, "gemini-")
+	return ok && version != "" && version[0] >= '3' && version[0] <= '9'
+}
+
+// functionResponseImages are a tool result's images as function response
+// parts; Gemini takes PNG, JPEG and WebP there.
+func functionResponseImages(images []providers.ImageContent) []geminiFunctionResponsePart {
+	var parts []geminiFunctionResponsePart
+	for _, image := range images {
+		data := strings.TrimSpace(image.DataBase64)
+		switch mediaType := image.MediaType(); {
+		case data == "":
+		case mediaType == "image/png" || mediaType == "image/jpeg" || mediaType == "image/webp":
+			parts = append(parts, geminiFunctionResponsePart{InlineData: &geminiInlineData{MIMEType: mediaType, Data: data}})
+		}
+	}
+	return parts
 }
 
 // appendGeminiContent sends all function responses of one step in one content.
@@ -318,10 +346,8 @@ func (r *Runtime) decodeStream(ctx context.Context, body io.Reader) (providers.R
 		candidate := chunk.Candidates[0]
 		for _, part := range candidate.Content.Parts {
 			parts = append(parts, part)
-			if !part.Thought {
-				if err := providers.StreamText(ctx, part.Text); err != nil {
-					return err
-				}
+			if err := streamPart(ctx, part); err != nil {
+				return err
 			}
 		}
 		if candidate.FinishReason != "" {
@@ -343,6 +369,19 @@ func (r *Runtime) decodeStream(ctx context.Context, body io.Reader) (providers.R
 		return providers.Response{}, err
 	}
 	return r.reply(parts, stop, usage)
+}
+
+// streamPart forwards a streamed part: its text, its thought summary, or the
+// function it calls, which Gemini sends whole.
+func streamPart(ctx context.Context, part geminiPart) error {
+	switch {
+	case part.FunctionCall != nil:
+		return providers.StreamToolCall(ctx, strings.TrimSpace(part.FunctionCall.Name))
+	case part.Thought:
+		return providers.StreamReasoning(ctx, part.Text)
+	default:
+		return providers.StreamText(ctx, part.Text)
+	}
 }
 
 // streamError reports a mid-stream error chunk, classified like the HTTP

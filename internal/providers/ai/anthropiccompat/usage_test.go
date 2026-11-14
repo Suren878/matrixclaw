@@ -45,7 +45,7 @@ func TestUsageCountsCachedInputAsPrompt(t *testing.T) {
 		ctx  context.Context
 	}{
 		{"json", context.Background()},
-		{"stream", providers.WithTextStream(context.Background(), func(string) error { return nil })},
+		{"stream", providers.WithStream(context.Background(), func(providers.Delta) error { return nil })},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			response, err := runtime.Generate(tc.ctx, providers.Request{Messages: []providers.Message{{Role: "user", Content: "hello"}}})

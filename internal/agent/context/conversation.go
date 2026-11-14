@@ -327,18 +327,21 @@ func toProviderMessages(ctx context.Context, message transcript.Message, images 
 		}
 		return []providers.Message{{Role: string(message.Role), Content: message.Content}}, nil
 	}
-	content, sent, err := attachedContent(ctx, message, images, allowImageInput)
+	calls := toolCalls(message.Parts)
+	if result, ok := toolResultMessage(message); ok && len(calls) == 0 {
+		content, sent, err := attachedContent(ctx, message, result.Content, images, allowImageInput)
+		if err != nil {
+			return nil, err
+		}
+		result.Content, result.Images = content, sent
+		return []providers.Message{result}, nil
+	}
+	content, sent, err := attachedContent(ctx, message, message.Content, images, allowImageInput)
 	if err != nil {
 		return nil, err
 	}
-	calls := toolCalls(message.Parts)
-	if len(calls) == 0 {
-		if result, ok := toolResultMessage(message); ok {
-			return []providers.Message{result}, nil
-		}
-		if strings.TrimSpace(content) == "" && len(sent) == 0 {
-			return nil, nil
-		}
+	if len(calls) == 0 && strings.TrimSpace(content) == "" && len(sent) == 0 {
+		return nil, nil
 	}
 	return []providers.Message{{
 		Role:             string(message.Role),
@@ -350,9 +353,9 @@ func toProviderMessages(ctx context.Context, message transcript.Message, images 
 	}}, nil
 }
 
-// attachedContent is the message text with references to its images and
-// files and notes on the images not sent, and the images the model receives.
-func attachedContent(ctx context.Context, message transcript.Message, images *ImageCache, allowImageInput bool) (string, []providers.ImageContent, error) {
+// attachedContent is text with references to the message's images and files
+// and notes on the images not sent, and the images the model receives.
+func attachedContent(ctx context.Context, message transcript.Message, text string, images *ImageCache, allowImageInput bool) (string, []providers.ImageContent, error) {
 	var attached []transcript.ImagePart
 	var files []transcript.FilePart
 	var sent []providers.ImageContent
@@ -392,7 +395,7 @@ func attachedContent(ctx context.Context, message transcript.Message, images *Im
 			sent = append(sent, image)
 		}
 	}
-	content := messageContentWithAttachmentRefs(message.Content, attached, files)
+	content := messageContentWithAttachmentRefs(text, attached, files)
 	return messageContentWithAttachmentWarnings(content, warnings), sent, nil
 }
 

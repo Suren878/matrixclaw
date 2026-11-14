@@ -69,6 +69,8 @@ func (d *Dispatcher) handleProvider(ctx context.Context, r Route) (Result, error
 		return d.handleOpenAICodexAuth(ctx, r.arg(0))
 	case providerAuthComplete:
 		return d.handleOpenAICodexAuthComplete(ctx, r.arg(0))
+	case providerFallbacks, providerFallbackAdd, providerFallbackUse, providerFallbackRemove:
+		return d.handleProviderFallbacks(ctx, r)
 	}
 	return textResult("Unknown provider command."), nil
 }

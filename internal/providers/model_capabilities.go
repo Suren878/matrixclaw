@@ -53,9 +53,12 @@ func providerCapabilitiesFromRuntime(providerCapabilities Capabilities, runtimeC
 	}
 }
 
-func reasoningEffortsForProviderModel(providerID string, modelID string, capabilities ModelCapabilities) []string {
+func reasoningEffortsForProviderModel(providerID string, providerType string, modelID string, capabilities ModelCapabilities) []string {
 	if !capabilities.ReasoningEffort {
 		return nil
+	}
+	if providerType == TypeAnthropic {
+		return anthropicReasoningEfforts(modelID)
 	}
 	if providerID == "openai" || providerID == "openai-codex" {
 		if modelID != "" && !openAIModelSupportsReasoningEffort(modelID) {

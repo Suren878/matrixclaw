@@ -50,6 +50,26 @@ func (cfg Config) Validate() error {
 			return errors.New("active provider is not configured")
 		}
 	}
+	return validateFallbackModels(cfg)
+}
+
+// validateFallbackModels requires each fallback to name a configured
+// provider and a model, once.
+func validateFallbackModels(cfg Config) error {
+	seen := map[ModelRef]bool{}
+	for i, ref := range cfg.FallbackModels {
+		if _, ok := cfg.Provider(ref.Provider); !ok {
+			return fmt.Errorf("fallback_models[%d]: provider %q is not configured", i, ref.Provider)
+		}
+		if strings.TrimSpace(ref.Model) == "" {
+			return fmt.Errorf("fallback_models[%d]: model is required", i)
+		}
+		key := ModelRef{Provider: providers.CanonicalProviderID(ref.Provider), Model: strings.TrimSpace(ref.Model)}
+		if seen[key] {
+			return fmt.Errorf("fallback_models[%d]: %s %s is listed twice", i, ref.Provider, ref.Model)
+		}
+		seen[key] = true
+	}
 	return nil
 }
 

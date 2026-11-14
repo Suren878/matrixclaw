@@ -114,7 +114,11 @@ servers and closes external agents and modules.
 - `GET /v1/events` is a per-session SSE stream: `message.created|updated`,
   `run.updated`, `tool.updated`, `approval.requested|resolved`,
   `input.updated`, `task.updated`, `todo.updated`, `goal.updated`, `context.updated` (context
-  size the engine measured after each step). Replay with `?after=` covers only
+  size the engine measured after each step), `run.activity` (what the model
+  does while its reply streams: `thinking` with the last 280 runes of its
+  reasoning, `calling_tool` with the tool's name, at once on a change and else
+  at most every 750 ms; an empty activity when the reply is done). The
+  terminal shows it in the working line; Telegram ignores it. Replay with `?after=` covers only
   a 256-event ring shared by all sessions (the bus is `internal/events`).
 - Each subscriber gets events in ID order. One that falls 512 events behind
   is closed, never skipped silently; its client reconnects and reloads. An
@@ -251,6 +255,16 @@ the phase, so a parked or restarted run keeps it. How a step can go wrong:
   generated again. A malformed tool call goes back to the model as a note (three
   in a row fail the run); a call whose arguments are not JSON is journaled with
   `{}` and answered with an error.
+- **Fallback models:** when generation still fails after the retries with
+  `auth`, `quota`, `rate_limit`, `overloaded` or `transient` (never
+  `context_overflow`, `permanent` or a malformed tool call), the run moves
+  on to the next of `Task.Fallbacks` (setup `fallback_models`, in order,
+  without the session's own model) and the step runs again there. The failed
+  reply is sealed, a `run_steps` row with stop reason `fallback` names the
+  model left, and an engine note tells the user and the model. The new
+  model's window, output limit and tool use apply; signed reasoning of other
+  models is not replayed to it. `RunState.Fallbacks` keeps the switch across a
+  restart; the session's next run starts on its own model again.
 - **Output limit:** a cut reply is kept and continued, with the limit raised
   once; a cut tool step runs its complete calls and tells the model a cut call
   was dropped. The fourth cut in a row turns the next step into the final turn (stop reason
@@ -344,10 +358,29 @@ provider and model.
   `providers.ClassifyError` gives any error a kind: `rate_limit`,
   `overloaded`, `transient` (retryable), `auth`, `quota`,
   `context_overflow`, `permanent`.
+- Anthropic thinking follows the provider's reasoning effort, per model
+  generation (`providers.AnthropicThinkingFor`): `thinking: adaptive` with
+  `display: summarized` and `output_config.effort` on Claude 4.6 and later;
+  `thinking: enabled` with a budget (2k/8k/16k tokens, at most three
+  quarters of `max_tokens`) and the interleaved-thinking beta on 3.7 to 4.5;
+  nothing on older or non-Claude models. A listed model's effort levels come
+  from `/models` capabilities. A 400 naming thinking first drops replayed
+  thinking blocks, then the thinking fields, which that runtime then never
+  sends again.
+- Tool results carry images (`tools.Result.Images`, kept inline as image
+  parts of the tool message; MCP image content is one source). Anthropic
+  sends them inside the `tool_result` block, Gemini 3 as function response
+  parts; other adapters (`providers.ToolImagesAfterResults`) send them in one
+  user message after the step's results. A model without image input gets a
+  note in the result instead, and old images are elided like attached ones.
 - A base URL on a loopback address needs no API key.
 - Codex OAuth: every refresh holds a flock on `<auth store>.lock`, since the
   daemon and the CLI share the single-use refresh token; a 401 refreshes once
   and retries, then fails with `providers.ErrReauthRequired`.
+- A streamed reply goes through one sink (`providers.WithStream`): text,
+  reasoning and, as soon as a call's name is known, the tool it calls. Text
+  is journaled as the reply streams; reasoning and tool names become
+  `run.activity` events.
 - The stream idle timeout is 120 s, 5 min at high and 10 min at xhigh
   reasoning effort.
 
@@ -598,6 +631,10 @@ through read-only subagents.
   their own part. A session's provider and model live in the session, never
   in setup.json; `active_provider_id` and that provider's `model` are the
   default for new sessions.
+- `fallback_models` is an ordered list of `{provider, model}`; each names a
+  configured provider and a model, once. Deleting a provider drops its
+  fallbacks. `GET`/`PUT /v1/setup/fallbacks` read and replace the list;
+  `/provider fallback` edits it.
 - The file stores the user's choices, not built-in defaults.
   `ProviderConfig.Effective` fills catalog defaults; `Runtime` adds the API key
   from the file or the environment. `CheckProvider` (a usable key) runs when a

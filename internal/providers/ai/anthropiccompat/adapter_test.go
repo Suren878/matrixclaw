@@ -88,6 +88,14 @@ func blockTypes(blocks []anthropicBlock) string {
 	return strings.Join(types, ",")
 }
 
+// resultText is the text of a tool_result block carrying only text.
+func resultText(block anthropicBlock) string {
+	if len(block.Content) != 1 || block.Content[0].Type != "text" {
+		return blockTypes(block.Content)
+	}
+	return block.Content[0].Text
+}
+
 func textReply(text string) string {
 	return `{"content":[{"type":"text","text":"` + text + `"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`
 }
@@ -160,10 +168,10 @@ func TestToolRoundTripSendsThinkingToolUseAndGroupedResults(t *testing.T) {
 	if results.Role != "user" || blockTypes(results.Content) != "tool_result,tool_result" {
 		t.Fatalf("results turn = %s", sent(1))
 	}
-	if results.Content[0].ToolUseID != "toolu_1" || results.Content[0].IsError || results.Content[0].Content != "main.go" {
+	if results.Content[0].ToolUseID != "toolu_1" || results.Content[0].IsError || resultText(results.Content[0]) != "main.go" {
 		t.Fatalf("first result = %#v", results.Content[0])
 	}
-	if results.Content[1].ToolUseID != "toolu_2" || !results.Content[1].IsError || results.Content[1].Content != "open go.mod: permission denied" {
+	if results.Content[1].ToolUseID != "toolu_2" || !results.Content[1].IsError || resultText(results.Content[1]) != "open go.mod: permission denied" {
 		t.Fatalf("second result = %#v", results.Content[1])
 	}
 }
@@ -451,13 +459,13 @@ var loopWithThinking = providers.Request{Tools: testTools, Messages: []providers
 }}
 
 func TestRejectedThinkingIsRetriedOnceWithoutIt(t *testing.T) {
-	hasThinking := func(body string) bool { return strings.Contains(body, "thinking") }
-	runtime, bodies := rejectingServer(t, hasThinking, "messages.1.content.0: Invalid `signature` in `thinking` block")
+	hasSignature := func(body string) bool { return strings.Contains(body, `"signature"`) }
+	runtime, bodies := rejectingServer(t, hasSignature, "messages.1.content.0: Invalid `signature` in `thinking` block")
 	response, err := runtime.Generate(context.Background(), loopWithThinking)
 	if err != nil || response.Text != "ok" {
 		t.Fatalf("response = %#v err = %v", response, err)
 	}
-	if len(*bodies) != 2 || hasThinking((*bodies)[1]) || !strings.Contains((*bodies)[1], `"tool_use"`) {
+	if len(*bodies) != 2 || hasSignature((*bodies)[1]) || !strings.Contains((*bodies)[1], `"tool_use"`) || !strings.Contains((*bodies)[1], `"adaptive"`) {
 		t.Fatalf("requests = %q", *bodies)
 	}
 }
@@ -510,5 +518,22 @@ func TestCacheBreakpointsSkipThinkingBlocks(t *testing.T) {
 				t.Fatalf("turn %d block %d (%s) marked = %t: %s", i, j, block.Type, marked, sent(0))
 			}
 		}
+	}
+}
+
+func TestToolResultsCarryTheImagesTheToolReturned(t *testing.T) {
+	runtime, sent := newTestRuntime(t, textReply("Red."))
+	_, err := runtime.Generate(context.Background(), providers.Request{Tools: testTools, Messages: []providers.Message{
+		{Role: "user", Content: "Look"},
+		{Role: "assistant", ToolCalls: []providers.ToolCall{{ID: "toolu_1", Name: "ls", Arguments: json.RawMessage(`{}`)}}},
+		{Role: "tool", ToolCallID: "toolu_1", Content: "Taken.", Images: []providers.ImageContent{{MIMEType: "image/png", DataBase64: pngBase64(t, 2, 2)}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := decodeSent(t, sent(0)).Messages[2]
+	if blockTypes(results.Content) != "tool_result" || blockTypes(results.Content[0].Content) != "text,image" ||
+		results.Content[0].Content[0].Text != "Taken." || results.Content[0].Content[1].Source.MediaType != "image/png" {
+		t.Fatalf("results turn = %s", sent(0))
 	}
 }

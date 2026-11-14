@@ -223,6 +223,14 @@ func elideImages(message transcript.Message) transcript.Message {
 		return message
 	}
 	message.Parts = parts
+	for i, part := range parts {
+		if part.ToolResult != nil {
+			result := *part.ToolResult
+			result.Content = strings.TrimSpace(strings.Join(append([]string{result.Content}, notes...), "\n\n"))
+			parts[i].ToolResult = &result
+			return message
+		}
+	}
 	message.Content = strings.TrimSpace(strings.Join(append([]string{message.Content}, notes...), "\n\n"))
 	return message
 }

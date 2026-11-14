@@ -174,6 +174,18 @@ const (
 	EventToolFinished   EventKind = "tool.finished"
 	// EventContextMeasured carries ContextTokens and WindowTokens after a step.
 	EventContextMeasured EventKind = "context.measured"
+	// EventActivity carries what the model does while its reply streams:
+	// Activity, ToolName while it calls a tool, the end of its Reasoning while
+	// it thinks; an empty Activity once the reply is done.
+	EventActivity EventKind = "activity"
+)
+
+// Activity is what a model does while its reply streams.
+type Activity string
+
+const (
+	ActivityThinking    Activity = "thinking"
+	ActivityCallingTool Activity = "calling_tool"
 )
 
 // Event is live progress for clients.
@@ -188,6 +200,8 @@ type Event struct {
 	Result          tools.Result
 	ContextTokens   int
 	WindowTokens    int
+	Activity        Activity
+	Reasoning       string
 }
 
 // Sink fans engine events out to clients.

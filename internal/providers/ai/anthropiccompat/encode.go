@@ -150,10 +150,17 @@ func userBlocks(message providers.Message) []anthropicBlock {
 	return blocks
 }
 
+// toolResultBlock carries the result text and the images the tool returned.
 func toolResultBlock(toolUseID string, message providers.Message) anthropicBlock {
-	content := strings.TrimSpace(message.Content)
-	if content == "" {
-		content = "(empty result)"
+	text := strings.TrimSpace(message.Content)
+	if text == "" {
+		text = "(empty result)"
+	}
+	content := []anthropicBlock{{Type: "text", Text: text}}
+	for _, img := range message.Images {
+		if strings.TrimSpace(img.DataBase64) != "" {
+			content = append(content, imageBlock(img))
+		}
 	}
 	return anthropicBlock{Type: "tool_result", ToolUseID: toolUseID, Content: content, IsError: message.IsError}
 }

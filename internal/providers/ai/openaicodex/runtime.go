@@ -216,12 +216,13 @@ type responsesResponse struct {
 }
 
 type responsesStreamEvent struct {
-	Type     string            `json:"type,omitempty"`
-	Delta    string            `json:"delta,omitempty"`
-	Response responsesResponse `json:"response,omitempty"`
-	Error    *responsesError   `json:"error,omitempty"`
-	Message  string            `json:"message,omitempty"`
-	Code     string            `json:"code,omitempty"`
+	Type     string              `json:"type,omitempty"`
+	Delta    string              `json:"delta,omitempty"`
+	Response responsesResponse   `json:"response,omitempty"`
+	Item     responsesOutputItem `json:"item,omitempty"`
+	Error    *responsesError     `json:"error,omitempty"`
+	Message  string              `json:"message,omitempty"`
+	Code     string              `json:"code,omitempty"`
 }
 
 type responsesError struct {
@@ -274,7 +275,7 @@ func (r *Runtime) responsesPayload(request providers.Request) responsesRequest {
 		payload.Reasoning = &responsesReasoning{Effort: r.reasoningEffort}
 		payload.Include = []string{"reasoning.encrypted_content"}
 	}
-	for _, message := range request.Messages {
+	for _, message := range providers.ToolImagesAfterResults(request.Messages) {
 		payload.Input = append(payload.Input, responsesItemsFromMessage(message)...)
 	}
 	return payload

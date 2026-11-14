@@ -21,6 +21,8 @@ var routePolicies = map[string]string{
 	"PATCH /v1/setup/providers/{id}":       "owner",
 	"DELETE /v1/setup/providers/{id}":      "owner",
 	"POST /v1/setup/providers/{id}/models": "owner",
+	"GET /v1/setup/fallbacks":              "open",
+	"PUT /v1/setup/fallbacks":              "owner",
 	"GET /v1/session-providers":            "open",
 	"GET /v1/external-agents":              "open",
 	"PATCH /v1/external-agents/{id}":       "owner",

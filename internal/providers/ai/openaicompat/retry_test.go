@@ -32,7 +32,7 @@ func TestGenerateAcceptsJSONWhenGatewayIgnoresStreamRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := providers.WithTextStream(context.Background(), func(string) error { t.Error("JSON reply should not invent deltas"); return nil })
+	ctx := providers.WithStream(context.Background(), func(providers.Delta) error { t.Error("JSON reply should not invent deltas"); return nil })
 	response, err := runtime.Generate(ctx, providers.Request{Messages: []providers.Message{{Role: "user", Content: "hello"}}})
 	if err != nil || response.Text != "Complete JSON reply" {
 		t.Fatalf("response=%+v err=%v", response, err)

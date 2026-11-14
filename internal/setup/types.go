@@ -13,9 +13,12 @@ type Config struct {
 	ActiveProviderID string           `json:"active_provider_id,omitempty"`
 	Assistant        AssistantConfig  `json:"assistant,omitempty"`
 	Providers        []ProviderConfig `json:"providers,omitempty"`
-	Daemon           DaemonConfig     `json:"daemon"`
-	Clients          ClientsConfig    `json:"clients"`
-	Modules          ModulesConfig    `json:"modules,omitempty"`
+	// FallbackModels are the models a run moves on to, in order, when its
+	// model keeps failing (expired key, quota, overload).
+	FallbackModels []ModelRef    `json:"fallback_models,omitempty"`
+	Daemon         DaemonConfig  `json:"daemon"`
+	Clients        ClientsConfig `json:"clients"`
+	Modules        ModulesConfig `json:"modules,omitempty"`
 	// Hooks are commands run at the agent's seams (docs/HOOKS.md).
 	Hooks []hooks.Hook `json:"hooks,omitempty"`
 	// Diagnostics overrides or turns off the checks after file edits.
@@ -45,13 +48,15 @@ type ProviderConfig struct {
 }
 
 type DaemonConfig struct {
-	HTTPAddr        string             `json:"http_addr"`
-	DBPath          string             `json:"db_path"`
-	Timezone        string             `json:"timezone,omitempty"`
-	APIToken        string             `json:"api_token,omitempty"`
-	AutostartOnBoot bool               `json:"autostart_on_boot"`
-	Budgets         RunBudgetsConfig   `json:"budgets,omitzero"`
-	CompactModel    CompactModelConfig `json:"compact_model,omitzero"`
+	HTTPAddr        string           `json:"http_addr"`
+	DBPath          string           `json:"db_path"`
+	Timezone        string           `json:"timezone,omitempty"`
+	APIToken        string           `json:"api_token,omitempty"`
+	AutostartOnBoot bool             `json:"autostart_on_boot"`
+	Budgets         RunBudgetsConfig `json:"budgets,omitzero"`
+	// CompactModel writes context summaries instead of each run's own model;
+	// empty keeps the run's model.
+	CompactModel ModelRef `json:"compact_model,omitzero"`
 	// ContextWindowCap bounds every model's context window in tokens; 0 keeps
 	// the default of 200000. Set it to the model's window to disable the cap.
 	ContextWindowCap int `json:"context_window_cap,omitempty"`
@@ -96,9 +101,8 @@ type RunBudgetConfig struct {
 	Tokens     int64  `json:"tokens,omitempty"`
 }
 
-// CompactModelConfig names the provider and model that write context summaries
-// instead of each run's own model; empty keeps the run's model.
-type CompactModelConfig struct {
+// ModelRef names a configured provider and one of its models.
+type ModelRef struct {
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`
 }
@@ -353,6 +357,11 @@ type ProviderSetupUpdate struct {
 	ReasoningEffort *string                `json:"reasoning_effort,omitempty"`
 	ToolUseMode     *providers.ToolUseMode `json:"tool_use_mode,omitempty"`
 	Active          bool                   `json:"active,omitempty"`
+}
+
+// FallbackModelsBody is the ordered fallback list a client reads and sets.
+type FallbackModelsBody struct {
+	Fallbacks []ModelRef `json:"fallbacks"`
 }
 
 type ProviderSetupListResponse struct {

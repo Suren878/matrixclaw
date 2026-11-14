@@ -82,6 +82,7 @@ func loadBootstrap() (bootstrapConfig, error) {
 			Budgets:          budgets,
 			CompactProvider:  setupCfg.Daemon.CompactModel.Provider,
 			CompactModel:     setupCfg.Daemon.CompactModel.Model,
+			Fallbacks:        fallbackModelsFromSetup(setupCfg.FallbackModels),
 			WindowCap:        setupCfg.Daemon.ContextWindowCap,
 			ModelConcurrency: setupCfg.Daemon.ModelConcurrency,
 			BackgroundTasks:  setupCfg.Daemon.BackgroundTasks,
@@ -191,4 +192,12 @@ func isLoopbackHTTPAddr(addr string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+func fallbackModelsFromSetup(refs []setup.ModelRef) []core.ModelRef {
+	out := make([]core.ModelRef, 0, len(refs))
+	for _, ref := range refs {
+		out = append(out, core.ModelRef{Provider: ref.Provider, Model: ref.Model})
+	}
+	return out
 }

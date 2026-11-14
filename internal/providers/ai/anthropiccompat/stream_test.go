@@ -49,15 +49,16 @@ func TestStreamAssemblesThinkingTextAndParallelToolCalls(t *testing.T) {
 		frame("message_delta", `{"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":42}}`) +
 		frame("message_stop", `{"type":"message_stop"}`)
 	var deltas []string
-	ctx := providers.WithTextStream(context.Background(), func(delta string) error {
-		deltas = append(deltas, delta)
+	ctx := providers.WithStream(context.Background(), func(d providers.Delta) error {
+		deltas = append(deltas, string(d.Kind)+":"+d.Text+d.ToolName)
 		return nil
 	})
 	response, err := (&Runtime{RuntimeBase: providers.RuntimeBase{Model: "claude-test"}}).decodeStream(ctx, strings.NewReader(stream))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if response.Text != "Reading." || strings.Join(deltas, "") != "Reading." || response.StopReason != providers.StopToolUse {
+	want := "reasoning:Read both |reasoning:files.|text:Reading.|tool_call:read|tool_call:ls"
+	if response.Text != "Reading." || strings.Join(deltas, "|") != want || response.StopReason != providers.StopToolUse {
 		t.Fatalf("response = %#v deltas = %q", response, deltas)
 	}
 	if len(response.ToolCalls) != 2 {
@@ -144,8 +145,10 @@ func TestOverloadedStatusIsRetryable(t *testing.T) {
 func TestGenerateStreamsToolCallsOverSSE(t *testing.T) {
 	runtime, sent := newTestRuntime(t, toolStream(`"{\"path\":\"a.go\"}"`, "tool_use"))
 	var streamed strings.Builder
-	ctx := providers.WithTextStream(context.Background(), func(delta string) error {
-		streamed.WriteString(delta)
+	ctx := providers.WithStream(context.Background(), func(d providers.Delta) error {
+		if d.Kind == providers.DeltaText {
+			streamed.WriteString(d.Text)
+		}
 		return nil
 	})
 	response, err := runtime.Generate(ctx, providers.Request{Messages: []providers.Message{{Role: "user", Content: "Read a.go"}}, Tools: testTools})

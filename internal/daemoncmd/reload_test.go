@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -288,7 +289,7 @@ func TestReloadReappliesRunLimitsAndAutomationSettings(t *testing.T) {
 		Daemon: setup.DaemonConfig{
 			Timezone:         "Asia/Almaty",
 			Budgets:          setup.RunBudgetsConfig{User: setup.RunBudgetConfig{Steps: 7}},
-			CompactModel:     setup.CompactModelConfig{Provider: "cheap", Model: "small"},
+			CompactModel:     setup.ModelRef{Provider: "cheap", Model: "small"},
 			ContextWindowCap: 64_000,
 			ModelConcurrency: 2,
 			BackgroundTasks:  3,
@@ -321,7 +322,7 @@ func TestReloadReappliesRunLimitsAndAutomationSettings(t *testing.T) {
 	if err := s.Reload(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := app.Tuning(); got != defaults {
+	if got := app.Tuning(); !reflect.DeepEqual(got, defaults) {
 		t.Errorf("tuning after the settings are removed = %+v, want %+v", got, defaults)
 	}
 	if job, deliveries := fire(); job.Timezone != "UTC" || len(deliveries) != 0 {
