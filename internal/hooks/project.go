@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/Suren878/matrixclaw/internal/workspace"
 )
 
 // ProjectFile is where a project keeps its hooks, relative to its directory.
@@ -32,37 +34,9 @@ type Listing struct {
 	Project *ProjectHooks `json:"project,omitempty"`
 }
 
-// findProjectFile is the nearest ProjectFile from dir up to the root of the
-// git repository dir is in; outside a repository only dir is looked at.
-func findProjectFile(dir string) string {
-	if dir == "" {
-		return ""
-	}
-	dir = filepath.Clean(dir)
-	top := dir
-	for d := dir; ; d = filepath.Dir(d) {
-		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
-			top = d
-			break
-		}
-		if filepath.Dir(d) == d {
-			break
-		}
-	}
-	for d := dir; ; d = filepath.Dir(d) {
-		path := filepath.Join(d, ProjectFile)
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
-			return path
-		}
-		if d == top || filepath.Dir(d) == d {
-			return ""
-		}
-	}
-}
-
 // readProject reads the project hooks file found from dir; nil when there is none.
 func readProject(dir string, trust *trustStore) *ProjectHooks {
-	path := findProjectFile(dir)
+	path := workspace.ProjectPath(dir, ProjectFile, false)
 	if path == "" {
 		return nil
 	}
