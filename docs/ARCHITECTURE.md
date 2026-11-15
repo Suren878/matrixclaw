@@ -9,6 +9,7 @@ session, run or approval.
 flowchart LR
     TUI[Terminal TUI] --> API[HTTP API]
     TG[Telegram worker] --> API
+    WEB[Web client] --> API
     IOS[iOS package] --> API
     GW[Telephony gateway] --> API
     API --> CORE[core]
@@ -31,10 +32,11 @@ flowchart LR
 | `clients/terminal` | setup wizard (`setup`), chat TUI (`chat/runtime`), read model (`chat/readmodel`), widgets (`ui`), colour tokens (`theme`) |
 | `clients/telegram` | Telegram Bot API worker: commands, deliveries, uploads, inline and guest mode, voice |
 | `clients/ios` | Swift package for the HTTP/SSE API |
+| `clients/web` | browser client: ES modules embedded in `matrixclawd`, served at `/` (see [WEB.md](WEB.md)) |
 | `internal/daemoncmd` | composition root: bootstrap, data-dir lock, module wiring, `supervisor` (reload, restart, stop) |
 | `internal/api` | HTTP API: one route table, auth, roles |
 | `internal/daemonclient` | Go client of the API, used by every Go client |
-| `internal/controlplane` | slash commands and screens for the terminal and Telegram |
+| `internal/controlplane` | slash commands and screens for the terminal and Telegram; `remote` serves them over HTTP for the web client |
 | `internal/core` | sessions, messages, runs, approvals, tasks, subagents, deliveries, external-agent runs; the engine's port adapters |
 | `internal/memory` | persistent memory entries and suggestions, the prompt's memory index and the `memory` tool (see [MEMORY.md](MEMORY.md)) |
 | `internal/agent` | the native agent engine (below) |
@@ -82,6 +84,9 @@ servers and closes external agents and modules.
 - Routes are Go 1.22 `ServeMux` patterns in one table in
   `internal/api/server.go`; `api.New(Deps)` takes every service once.
   `internal/api/routes_test.go` lists every request the clients send.
+- The daemon serves the API under `/v1/` and the web client (`clients/web`)
+  at every other path; the client's files need no token and answer 404 while
+  `daemon.web.enabled` is false.
 - The daemon refuses a non-loopback bind unless `MATRIXCLAW_ALLOW_REMOTE_HTTP=1`,
   and then only with an API token.
 - Auth: `Authorization: Bearer <token>` (constant-time compare). The token is
@@ -138,7 +143,10 @@ servers and closes external agents and modules.
 - Chat rows are reconciled by ID and revision, so expanded output stays
   expanded. Context usage in the header comes only from the daemon.
 - `internal/toolview` (`Describe`, `FileChangeOf`) gives a tool call's title,
-  progress verb, main parameter and file change to the TUI and Telegram alike.
+  progress verb, main parameter and file change to the TUI and Telegram alike,
+  and to the web client through `POST /v1/toolview` (the change as diff hunks).
+- The web client follows the same read model; it reads the stream with
+  `fetch`, since `EventSource` cannot send the `Authorization` header.
 
 ## Commands and screens
 
@@ -165,6 +173,14 @@ between commands (an open provider form with its API key, a skill draft, a
 Codex sign-in) lives in the dispatcher's form store under a random id that
 commands carry, in memory only and for 30 minutes after last use; each client
 keeps its dispatchers (the terminal one, Telegram one per chat and role).
+
+Clients outside Go reach the dispatcher over HTTP (`internal/controlplane/remote`):
+`GET /v1/commands` lists the commands; `POST /v1/commands` runs a `line`, or
+answers a prompt with `submit` and `answer`, and returns the `Result` as JSON
+(`{screen: {kind, <kind>}, reload_snapshot}`). The daemon keeps a dispatcher
+per binding and caller credentials, and the dispatcher's requests go through
+the API handler in process with the caller's `Authorization` and role, so the
+route is `open` and each request a command makes meets its own route's policy.
 
 ## Runs
 
