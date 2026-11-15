@@ -44,7 +44,8 @@
   follow the MCP authorization spec; a browser on another machine works by
   pasting the address it ends on. Tokens are kept in `mcp-oauth.json` in the
   auth directory, not in setup.json. Servers without dynamic registration
-  take `oauth_client_id` and `oauth_client_secret`.
+  take `oauth_client_id` and `oauth_client_secret`. A call refused for a
+  missing scope asks for a new sign-in that includes it.
 - **MCP resources and prompts.** The assistant lists and reads the resources
   of connected MCP servers with the read-only `list_mcp_resources` and
   `read_mcp_resource`. `/prompts` sends a server's prompt, its arguments

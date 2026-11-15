@@ -24,6 +24,10 @@ import (
 // ErrSignInRequired is a connect the server refused for want of a sign-in.
 var ErrSignInRequired = errors.New("the server asks for sign-in: choose Sign in on its screen in /modules mcp")
 
+// errMoreAccessRequired is a call the server refused because the sign-in
+// does not grant the scope it needs.
+var errMoreAccessRequired = errors.New("the server asks for more access: sign in again on its screen in /modules mcp")
+
 const (
 	signInLifetime = 10 * time.Minute
 	signInLimit    = 16
@@ -66,6 +70,28 @@ func (o *OAuth) SignedIn(server ServerConfig) bool {
 	return err == nil && ok && record.Endpoint == server.Endpoint && (record.AccessToken != "" || record.RefreshToken != "")
 }
 
+// StepUpRequired reports whether a call to server's endpoint was refused for
+// a scope the sign-in does not grant.
+func (o *OAuth) StepUpRequired(server ServerConfig) bool {
+	file, err := readStore(o.path)
+	record, ok := file.Servers[server.ID]
+	return err == nil && ok && record.Endpoint == server.Endpoint && len(record.StepUp) > 0
+}
+
+// requireScopes records the scopes a call to server was refused for and
+// returns the error the call fails with.
+func (o *OAuth) requireScopes(ctx context.Context, server ServerConfig, scopes []string) error {
+	refused := fmt.Errorf("%w (scope %q)", errMoreAccessRequired, strings.Join(scopes, " "))
+	err := updateStore(ctx, o.path, func(file *oauthFile) error {
+		if record, ok := file.Servers[server.ID]; ok && record.Endpoint == server.Endpoint {
+			record.StepUp = scopes
+			file.Servers[server.ID] = record
+		}
+		return nil
+	})
+	return errors.Join(refused, err)
+}
+
 // SignOut forgets the server's client and tokens.
 func (o *OAuth) SignOut(ctx context.Context, serverID string) error {
 	return updateStore(ctx, o.path, func(file *oauthFile) error {
@@ -104,6 +130,11 @@ func (o *OAuth) BeginSignIn(ctx context.Context, server ServerConfig, redirectUR
 	record.Scopes = strings.Fields(challenge["scope"])
 	if len(record.Scopes) == 0 {
 		record.Scopes = prm.ScopesSupported
+	}
+	if file, err := readStore(o.path); err == nil {
+		if earlier, ok := file.Servers[server.ID]; ok && earlier.Endpoint == server.Endpoint && len(earlier.StepUp) > 0 {
+			record.Scopes = unionScopes(earlier.Scopes, record.Scopes, earlier.StepUp)
+		}
 	}
 	if slices.Contains(meta.ScopesSupported, "offline_access") && !slices.Contains(record.Scopes, "offline_access") {
 		record.Scopes = append(slices.Clone(record.Scopes), "offline_access")
@@ -331,6 +362,19 @@ func (o *OAuth) tokenRequest(ctx context.Context, record oauthRecord, form url.V
 		return tokenResponse{}, fmt.Errorf("mcp oauth: unsupported token type %q", tokens.TokenType)
 	}
 	return tokens, nil
+}
+
+// unionScopes lists every scope of lists once, in first-seen order.
+func unionScopes(lists ...[]string) []string {
+	var out []string
+	for _, list := range lists {
+		for _, scope := range list {
+			if !slices.Contains(out, scope) {
+				out = append(out, scope)
+			}
+		}
+	}
+	return out
 }
 
 // probe sends the server an unauthenticated initialize and returns the
