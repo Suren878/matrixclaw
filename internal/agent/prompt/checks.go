@@ -18,13 +18,13 @@ func ProjectChecks(profile workspace.Checks, tools Tools) string {
 	}
 	lines := []string{
 		"Project checks (" + profile.Path + "):",
-		"The project declares the commands that verify its changes. Use them instead of guessing: run a check exactly as written, in its directory (start with cd when you are elsewhere), with its timeout as bash's timeout, and without piping it into another command, so its exit code is the check's. A check that covers no file you changed need not run.",
+		"The project declares the commands that verify its changes. Use them instead of guessing: run a check exactly as written, in its directory (start with cd when you are elsewhere), with its timeout as bash's timeout, and without piping it into another command, so its exit code is the check's.",
 	}
 	for _, check := range profile.Checks {
 		lines = append(lines, "- "+CheckLine(check))
 	}
 	if tools.Edits() {
-		lines = append(lines, "Before you finish, run every check that covers a file you changed; the reply is held back once while one has not passed since the change.")
+		lines = append(lines, "Before you finish, run every check that covers a file you changed, and only those: a change no check covers, such as a docs-only edit, needs no check run. A reply is held back once while a covering check has not passed since the change.")
 	}
 	return strings.Join(lines, "\n")
 }
