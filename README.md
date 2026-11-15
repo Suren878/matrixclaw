@@ -21,9 +21,10 @@ up again later without losing anything.
 
 ## Features
 
-- **One session, many clients.** Terminal TUI, Telegram bot, and any client of
-  the local HTTP API (an iOS Swift client package is included) share the same
-  sessions. Closing a client never ends a session.
+- **One session, many clients.** Terminal TUI, Telegram bot, a web client the
+  daemon serves itself, and any client of the local HTTP API (an iOS Swift
+  client package is included) share the same sessions. Closing a client never
+  ends a session.
 - **Many LLM providers.** OpenAI and OpenAI-compatible APIs, OpenAI Codex
   subscription (OAuth), Anthropic, Gemini, Qwen, and presets for DeepSeek,
   OpenRouter, Vercel AI Gateway, NVIDIA NIM, Hugging Face, NovitaAI, GMI Cloud,
@@ -170,7 +171,9 @@ sending changes.
 2. Run `matrixclaw` again (or `matrixclaw tui [WORKDIR]`). It starts the daemon
    when needed and opens the terminal chat for the current directory.
 3. Ask for something. Approve or deny tool calls as they come up.
-4. Open your Telegram bot and continue the same session with `/sessions`.
+4. Open your Telegram bot and continue the same session with `/sessions`,
+   or open `http://127.0.0.1:8080/` in a browser and sign in with the API
+   token (`daemon.api_token` in setup.json); see [Web client](docs/WEB.md).
 
 Exiting the TUI closes only the terminal client; the daemon keeps running.
 `matrixclaw status` and `matrixclaw doctor` show what is configured and
@@ -311,7 +314,10 @@ database, lives in `~/.local/state/matrixclaw`. Edit setup with
 [`setup.example.json`](setup.example.json) for the file layout.
 
 The daemon API listens on loopback (`127.0.0.1:8080` by default) and refuses a
-non-loopback bind unless `MATRIXCLAW_ALLOW_REMOTE_HTTP=1` is set.
+non-loopback bind unless `MATRIXCLAW_ALLOW_REMOTE_HTTP=1` is set. The same
+address serves the web client; reach it from another machine through an SSH
+tunnel or a TLS reverse proxy ([Web client](docs/WEB.md#reaching-it-from-another-machine)),
+or turn it off with `daemon.web.enabled: false`.
 
 ## Architecture
 
@@ -319,6 +325,7 @@ non-loopback bind unless `MATRIXCLAW_ALLOW_REMOTE_HTTP=1` is set.
 flowchart LR
     TUI[Terminal TUI] --> API[Daemon HTTP API]
     TG[Telegram client] --> API
+    WEB[Web client] --> API
     IOS[Other API clients] --> API
     API --> CP[Control plane]
     CP --> CORE[Core: sessions, runs, approvals, tasks]
@@ -346,6 +353,7 @@ tool contract and API roles.
 | --- | --- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | daemon, core, runs, modules, API, package map |
 | [docs/TELEGRAM.md](docs/TELEGRAM.md) | Telegram client, approvals, inline and guest mode, files, voice |
+| [docs/WEB.md](docs/WEB.md) | web client served by the daemon: sign-in, screens, remote access |
 | [docs/SUBAGENTS.md](docs/SUBAGENTS.md) | agent types, agent files, output schema, worktree children |
 | [docs/SANDBOX.md](docs/SANDBOX.md) | shell sandbox for `full_auto` |
 | [docs/GOALS.md](docs/GOALS.md) | `/goal`, check command, budgets |

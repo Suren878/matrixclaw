@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Suren878/matrixclaw/clients/web"
+	"github.com/Suren878/matrixclaw/internal/api"
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/daemonclient"
 	"github.com/Suren878/matrixclaw/internal/setup"
@@ -226,5 +228,25 @@ func TestRunStartsAndReloadsWithoutTheActiveProviderKey(t *testing.T) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("reload = %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestTheWebClientNeedsNoTokenButTheAPIDoes(t *testing.T) {
+	enabled := true
+	handler := daemonHandler(api.New(api.Deps{APIToken: "t"}).Handler(), web.Handler(func() bool { return enabled }))
+	status := func(path string) int {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		return recorder.Code
+	}
+	if got := status("/"); got != http.StatusOK {
+		t.Fatalf("page: status %d", got)
+	}
+	if got := status("/v1/sessions"); got != http.StatusUnauthorized {
+		t.Fatalf("API without a token: status %d", got)
+	}
+	enabled = false
+	if page, health := status("/app/main.js"), status("/v1/health"); page != http.StatusNotFound || health != http.StatusOK {
+		t.Fatalf("web client off: page %d, health %d", page, health)
 	}
 }

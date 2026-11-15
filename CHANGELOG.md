@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Web client.** `matrixclawd` serves a browser client at its own address
+  (`http://127.0.0.1:8080/`): sign in with the API token and work with the
+  same sessions as in the terminal and Telegram, on a desktop or a phone.
+  Streamed replies, tool calls with their diffs and output, the model's
+  thinking, approvals with their preview (subagents' too), steering, queued
+  messages, cancel, the todo list, background tasks, context and cost in the
+  header, image and document attachments, and every slash command and
+  settings screen, which the daemon now also serves over HTTP
+  (`/v1/commands`, `/v1/toolview`). No Node or build step: the client is
+  embedded in the binary. Turn it off with `daemon.web.enabled: false`; reach
+  it remotely through an SSH tunnel or a TLS proxy. See [Web client](docs/WEB.md).
 - **Agent evals.** `matrixclaw eval run SUITE` measures the native agent on
   real tasks with a chosen provider and model: each task's fixture is copied
   to a scratch git repository, the prompt runs in a `full_auto` session of an

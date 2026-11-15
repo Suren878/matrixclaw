@@ -6,8 +6,8 @@ import (
 )
 
 // clientRoutes are the requests the clients send: daemonclient (terminal,
-// Telegram, CLI), the telephony gateway and the Swift package. Each must
-// reach the named route.
+// Telegram, CLI), the telephony gateway, the Swift package and the web
+// client. Each must reach the named route.
 var clientRoutes = []struct {
 	method, path, pattern string
 }{
@@ -92,6 +92,11 @@ var clientRoutes = []struct {
 	{"DELETE", "/v1/permission-rules/p1", "DELETE /v1/permission-rules/{id}"},
 	{"GET", "/v1/tools", "GET /v1/tools"},
 	{"POST", "/v1/tools/execute", "POST /v1/tools/execute"},
+
+	// The web client.
+	{"GET", "/v1/commands", "GET /v1/commands"},
+	{"POST", "/v1/commands", "POST /v1/commands"},
+	{"POST", "/v1/toolview", "POST /v1/toolview"},
 
 	// Modules.
 	{"GET", "/v1/modules", "GET /v1/modules"},

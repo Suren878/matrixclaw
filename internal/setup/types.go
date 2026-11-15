@@ -86,6 +86,19 @@ type DaemonConfig struct {
 	Checkpoints CheckpointsConfig `json:"checkpoints,omitzero"`
 	// Sandbox confines the agent's shell commands (docs/SANDBOX.md).
 	Sandbox sandbox.Settings `json:"sandbox,omitzero"`
+	// Web controls the browser client served at the daemon's address.
+	Web WebClientConfig `json:"web,omitzero"`
+}
+
+// WebClientConfig controls the browser client (docs/WEB.md); it is served
+// unless Enabled is false.
+type WebClientConfig struct {
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
+// On reports whether the daemon serves the browser client.
+func (c WebClientConfig) On() bool {
+	return c.Enabled == nil || *c.Enabled
 }
 
 // CheckpointsConfig controls file checkpoints (docs/CHECKPOINTS.md); they are
