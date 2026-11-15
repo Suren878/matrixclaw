@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Project checks.** A project declares its build, test, lint and other
+  check commands in `.matrixclaw/checks.json`, each with its directory,
+  timeout and the files it covers. The agent is told them instead of guessing,
+  and a run that changed files is held back once with the exact commands of
+  the checks covering them until it ran them; a docs-only change asks for
+  nothing. The daemon never runs them itself: they run as the agent's own
+  commands, with the session's approvals and sandbox. `/checks` asks the
+  agent to propose the file, written only after you confirm. See
+  [Project checks](docs/CHECKS.md).
 - **Agent evals.** `matrixclaw eval run SUITE` measures the native agent on
   real tasks with a chosen provider and model: each task's fixture is copied
   to a scratch git repository, the prompt runs in a `full_auto` session of an

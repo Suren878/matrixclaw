@@ -140,7 +140,7 @@ as `<hook event="PostToolUse">…</hook>`. The result's status stays.
 going: the engine adds a note with the reason and asks the model again. Stop
 hooks hold a run back at most 5 times (`stop_hook_active` is true after the
 first time); they run only while budget remains, after the built-in todo and
-verification checks.
+verification checks ([CHECKS.md](CHECKS.md)).
 
 **SessionStart** runs when a run begins (not when a parked or restarted run
 resumes): source `startup` for a session's first run, `resume` for later ones.
