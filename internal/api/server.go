@@ -30,9 +30,12 @@ type Deps struct {
 	Memory     *memory.Service
 	Setup      *setup.Service
 	// Reload makes the running daemon follow setup.json.
-	Reload   func(context.Context) error
-	Restart  func(context.Context, core.AdminRestartRequest) error
-	Stop     func(context.Context) error
+	Reload  func(context.Context) error
+	Restart func(context.Context, core.AdminRestartRequest) error
+	Stop    func(context.Context) error
+	// Commands serves POST /v1/commands; it gets the API's own handler, which
+	// every request a command makes goes through (controlplane/remote).
+	Commands func(api http.Handler) http.Handler
 	APIToken string
 }
 
@@ -46,6 +49,7 @@ type Modules struct {
 type Server struct {
 	Deps
 	mux        *http.ServeMux
+	commands   http.Handler
 	statusMu   sync.RWMutex
 	startedAt  time.Time
 	cpuMu      sync.Mutex
@@ -61,6 +65,9 @@ func New(deps Deps) *Server {
 		startedAt: time.Now().UTC(),
 	}
 	server.routes()
+	if deps.Commands != nil {
+		server.commands = deps.Commands(server.Handler())
+	}
 	return server
 }
 
@@ -176,6 +183,9 @@ func (s *Server) routeTable() []route {
 		{"GET /v1/bindings/current", open, s.handleCurrentBinding},
 		{"POST /v1/bindings/use", sessionInBody, s.handleUseBinding},
 		{"GET /v1/snapshot", open, s.handleSnapshot},
+		// A command's own requests meet their routes' policies.
+		{"GET /v1/commands", open, s.handleCommands},
+		{"POST /v1/commands", open, s.handleCommands},
 		{"GET /v1/events", open, s.handleEvents},
 		{"GET /v1/messages", open, s.handleMessages},
 		{"POST /v1/messages", sessionInBody, s.handleMessageCreate},

@@ -13,60 +13,60 @@ func (InfoData) screen()    {}
 
 // TextData is a plain answer.
 type TextData struct {
-	Text string
+	Text string `json:"text,omitempty"`
 }
 
 // PromptData asks for one value, which the client hands to
 // Dispatcher.Answer with Submit; Multiline asks for a text to edit rather
 // than a line, and Sensitive for a secret the client neither shows nor keeps.
 type PromptData struct {
-	Title         string
-	Placeholder   string
-	Value         string
-	Submit        string
-	CancelCommand string
-	Sensitive     bool
-	Multiline     bool
+	Title         string `json:"title,omitempty"`
+	Placeholder   string `json:"placeholder,omitempty"`
+	Value         string `json:"value,omitempty"`
+	Submit        string `json:"submit,omitempty"`
+	CancelCommand string `json:"cancel_command,omitempty"`
+	Sensitive     bool   `json:"sensitive,omitempty"`
+	Multiline     bool   `json:"multiline,omitempty"`
 }
 
 type FormData struct {
-	Title         string
-	Fields        []FormField
-	SubmitLabel   string
-	CancelLabel   string
-	SubmitCommand string
-	CancelCommand string
-	Error         string
+	Title         string      `json:"title,omitempty"`
+	Fields        []FormField `json:"fields,omitempty"`
+	SubmitLabel   string      `json:"submit_label,omitempty"`
+	CancelLabel   string      `json:"cancel_label,omitempty"`
+	SubmitCommand string      `json:"submit_command,omitempty"`
+	CancelCommand string      `json:"cancel_command,omitempty"`
+	Error         string      `json:"error,omitempty"`
 }
 
 type FormField struct {
-	ID          string
-	Label       string
-	Value       string
-	EditCommand string
+	ID          string `json:"id,omitempty"`
+	Label       string `json:"label,omitempty"`
+	Value       string `json:"value,omitempty"`
+	EditCommand string `json:"edit_command,omitempty"`
 }
 
 type ConfirmData struct {
-	Title          string
-	Message        string
-	ConfirmLabel   string
-	CancelLabel    string
-	ConfirmCommand string
-	CancelCommand  string
-	ConfirmDanger  bool
-	CancelDanger   bool
+	Title          string `json:"title,omitempty"`
+	Message        string `json:"message,omitempty"`
+	ConfirmLabel   string `json:"confirm_label,omitempty"`
+	CancelLabel    string `json:"cancel_label,omitempty"`
+	ConfirmCommand string `json:"confirm_command,omitempty"`
+	CancelCommand  string `json:"cancel_command,omitempty"`
+	ConfirmDanger  bool   `json:"confirm_danger,omitempty"`
+	CancelDanger   bool   `json:"cancel_danger,omitempty"`
 }
 
 type InfoData struct {
-	Title        string
-	Text         string
-	Rows         []InfoRow
-	CloseCommand string
+	Title        string    `json:"title,omitempty"`
+	Text         string    `json:"text,omitempty"`
+	Rows         []InfoRow `json:"rows,omitempty"`
+	CloseCommand string    `json:"close_command,omitempty"`
 }
 
 type InfoRow struct {
-	Label string
-	Value string
+	Label string `json:"label,omitempty"`
+	Value string `json:"value,omitempty"`
 }
 
 func deleteConfirmData(message string, confirmCommand string, cancelCommand string) ConfirmData {

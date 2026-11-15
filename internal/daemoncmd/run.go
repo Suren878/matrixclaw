@@ -13,6 +13,7 @@ import (
 	"github.com/Suren878/matrixclaw/internal/api"
 	"github.com/Suren878/matrixclaw/internal/automation"
 	"github.com/Suren878/matrixclaw/internal/checkpoint"
+	"github.com/Suren878/matrixclaw/internal/controlplane/remote"
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/externalagents/builtins"
 	"github.com/Suren878/matrixclaw/internal/hooks"
@@ -156,6 +157,7 @@ func Run(ctx context.Context) error {
 		Reload:     supervisor.Reload,
 		Restart:    supervisor.RestartDaemon,
 		Stop:       supervisor.StopDaemon,
+		Commands:   remote.Handler,
 		APIToken:   bootstrap.APIToken,
 	})
 	supervisor.SetExternalAgents(sqliteStore, externalRuntimes, bootstrap.Setup.Modules.ExternalAgents)

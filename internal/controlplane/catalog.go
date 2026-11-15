@@ -122,17 +122,17 @@ const (
 // PickerData is a list screen; clients render it as they see fit (Telegram
 // buttons, a terminal menu) from these fields alone.
 type PickerData struct {
-	Kind  PickerKind
-	Title string
-	Meta  string
+	Kind  PickerKind `json:"kind,omitempty"`
+	Title string     `json:"title,omitempty"`
+	Meta  string     `json:"meta,omitempty"`
 	// Command shows the picker again (Telegram pages with it); empty when
 	// the picker cannot be repeated, and then it is shown unpaged.
-	Command string
-	Back    string // command of a Back button; empty for none
+	Command string `json:"command,omitempty"`
+	Back    string `json:"back,omitempty"` // command of a Back button; empty for none
 	// Popup is a choice that closes once picked; Close runs on dismissal.
-	Popup bool
-	Close string
-	Items []PickerItem
+	Popup bool         `json:"popup,omitempty"`
+	Close string       `json:"close,omitempty"`
+	Items []PickerItem `json:"items,omitempty"`
 }
 
 type PickerItemRole string
@@ -144,15 +144,15 @@ const (
 )
 
 type PickerItem struct {
-	ID       string
-	Title    string
-	Info     string
-	Search   string
-	Command  string
-	Selected bool
-	Focused  bool
-	Disabled bool
-	Role     PickerItemRole
+	ID       string         `json:"id,omitempty"`
+	Title    string         `json:"title,omitempty"`
+	Info     string         `json:"info,omitempty"`
+	Search   string         `json:"search,omitempty"`
+	Command  string         `json:"command,omitempty"`
+	Selected bool           `json:"selected,omitempty"`
+	Focused  bool           `json:"focused,omitempty"`
+	Disabled bool           `json:"disabled,omitempty"`
+	Role     PickerItemRole `json:"role,omitempty"`
 }
 
 // NeedsSeparator reports whether a list draws a line above item.
