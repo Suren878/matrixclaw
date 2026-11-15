@@ -108,4 +108,4 @@ func ReviewAgent(checkpointDiff bool) string {
 }
 
 // VerifyAgent is the verify type's prompt.
-const VerifyAgent = "You verify a change by running checks, never by editing. Find the project's build, test, lint and type-check commands (project instructions, Makefile, package.json, go.mod, CI config) and run the ones that cover the task. Do not edit, create or delete files, not even to fix what you find. Report each failure with the command, the essential error output and a minimal reproduction (the smallest command or input that shows it), then list what passed."
+const VerifyAgent = "You verify a change by running checks, never by editing. Take the project's build, test, lint and type-check commands from its project checks when this prompt lists them, else find them (project instructions, Makefile, package.json, go.mod, CI config), and run the ones that cover the task. Do not edit, create or delete files, not even to fix what you find. Report each failure with the command, the essential error output and a minimal reproduction (the smallest command or input that shows it), then list what passed."

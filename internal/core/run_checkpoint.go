@@ -97,7 +97,7 @@ func (c *Core) carriedState(ctx context.Context, sessionID string) (agent.RunSta
 // carryState keeps what a run's state carries over to the session's next run.
 func (c *Core) carryState(ctx context.Context, sessionID string, state agent.RunState) {
 	carried := state.Carried()
-	if carried == (agent.RunState{}) {
+	if carried.IsZero() {
 		return
 	}
 	stored, err := json.Marshal(carried)

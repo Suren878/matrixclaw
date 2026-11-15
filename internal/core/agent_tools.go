@@ -7,6 +7,7 @@ import (
 
 	"github.com/Suren878/matrixclaw/internal/agent"
 	"github.com/Suren878/matrixclaw/internal/tools"
+	"github.com/Suren878/matrixclaw/internal/workspace"
 )
 
 // nativeTurn is what the per-step prompt and tool list of a native run depend
@@ -35,6 +36,9 @@ type nativeTurn struct {
 	// WindowTokens is the model's context window, against which MCP tool
 	// definitions are deferred.
 	WindowTokens int
+	// Checks is the project's check profile, read once for the prompt and
+	// the engine alike.
+	Checks workspace.Checks
 }
 
 // coreTools is the Tools port of one native run; interrupted is the tool

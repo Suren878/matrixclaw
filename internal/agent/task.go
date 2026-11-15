@@ -6,6 +6,7 @@ import (
 
 	"github.com/Suren878/matrixclaw/internal/tools"
 	"github.com/Suren878/matrixclaw/internal/transcript"
+	"github.com/Suren878/matrixclaw/internal/workspace"
 )
 
 // Task is one native run to execute. Resume holds the state the run had
@@ -32,6 +33,9 @@ type Task struct {
 	// Continues lists the runs this one continues, nearest first; what they keep
 	// verbatim past a summary stays kept.
 	Continues []string
+	// Checks is the project's check profile: the commands the verification
+	// check asks for after changes they cover, instead of guessing at them.
+	Checks workspace.Checks
 	// Recovering is set when a restart or an interruption stopped the run's
 	// previous execution; the calls it left without a result are settled as
 	// Tools.Recovery says.

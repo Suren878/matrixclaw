@@ -110,7 +110,7 @@ func (c *Core) rescheduleInterruptedRun(runID string) {
 func (c *Core) nativeEngine(ctx context.Context, claimed claimedRun, session Session, runtime providers.Runtime, model string) (agent.Task, *agent.Engine, error) {
 	run := claimed.Run
 	resume, err := c.resumeState(ctx, run.ID)
-	if err == nil && resume == (agent.RunState{}) {
+	if err == nil && resume.IsZero() {
 		resume, err = c.carriedState(ctx, session.ID)
 	}
 	if err != nil {
@@ -166,6 +166,7 @@ func (c *Core) nativeEngine(ctx context.Context, claimed claimedRun, session Ses
 		Budget:       budget,
 		Resume:       resume,
 		Continues:    continues,
+		Checks:       turn.Checks,
 		Recovering:   claimed.Recovering,
 	}
 	if compact != nil {
