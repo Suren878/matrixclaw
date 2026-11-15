@@ -71,20 +71,27 @@ up again later without losing anything.
 - **External agents.** Codex app-server and Claude Code sessions attach to the
   same session model.
 - **Todo list, memory and search.** `todo_write` tracks multi-step work;
-  `memory` keeps approved durable notes; `session_search` searches past
-  conversations. After a long session the agent files skill drafts and memory
-  suggestions, which stay quarantined until you approve them
-  ([Skills](docs/SKILLS.md)).
+  `memory` keeps approved durable notes, which every run sees as a one-line
+  index and reads or searches on demand; `session_search` searches what was
+  said in past conversations. After a long session the agent files skill
+  drafts and memory suggestions, which stay quarantined until you approve
+  them ([Memory](docs/MEMORY.md), [Skills](docs/SKILLS.md)).
 - **Web and browser.** `web_search` (DuckDuckGo, Tavily, Serper, SearXNG) and
   `web_fetch`; interactive browser tools through an MCP browser server.
 - **Voice.** Local TTS (Piper, Supertonic 3) and STT (Whisper.cpp), realtime
   speech-to-speech (Gemini Live, Grok Voice, OpenAI Realtime), and an optional
   Asterisk/SIP telephony gateway.
-- **MCP both ways.** Use MCP servers as tools, or expose MatrixClaw tools to
-  other MCP hosts.
+- **MCP both ways.** Use MCP servers as tools (stdio or http with headers or
+  an OAuth sign-in), read their resources and send their prompts; when many
+  servers bring many tools, runs load them on demand with `tool_search`. Or
+  expose MatrixClaw tools to other MCP hosts. See [MCP](docs/MCP.md).
 - **Automation.** Reminders and scheduled AI tasks, delivered to your clients.
-- **Usage ledger.** Token usage per generation (prompt, cache, output,
-  reasoning) in `/usage` and `/context`.
+- **Cost and spend limits.** Every generation is priced when it is recorded;
+  `/usage` sums cost and tokens per session (with its subagents), model and
+  day, `/trace` shows a run step by step, and session and daily spend limits
+  stop runs. See [Usage](docs/USAGE.md).
+- **Evals.** `matrixclaw eval run` measures the agent on a suite of real
+  tasks with a chosen model, on an isolated daemon. See [Evals](docs/EVALS.md).
 
 ## An alternative to OpenClaw, Claude Code, Codex and OpenCode
 
@@ -356,11 +363,13 @@ tool contract and API roles.
 | [docs/REPO_MAP.md](docs/REPO_MAP.md) | `repo_map` tool |
 | [docs/SKILLS.md](docs/SKILLS.md) | skills library, session learning |
 | [docs/EXTERNAL_AGENTS.md](docs/EXTERNAL_AGENTS.md) | Codex and Claude Code runtimes, subagents |
-| [docs/MCP.md](docs/MCP.md) | MCP client and server |
+| [docs/MCP.md](docs/MCP.md) | MCP client and server, OAuth sign-in, resources, prompts, `tool_search` |
+| [docs/MEMORY.md](docs/MEMORY.md) | memory entries, the prompt's memory index, `session_search` |
+| [docs/EVALS.md](docs/EVALS.md) | `matrixclaw eval`, the task suite |
 | [docs/BROWSER.md](docs/BROWSER.md) | browser tools through MCP |
 | [docs/WEB_SEARCH.md](docs/WEB_SEARCH.md) | Web search, page reading and HTTP API requests |
 | [docs/VOICE.md](docs/VOICE.md) | local TTS/STT, realtime voice, telephony |
-| [docs/IMAGES.md](docs/IMAGES.md) | image generation and editing |
+| [docs/IMAGES.md](docs/IMAGES.md) | image generation and editing, images tools return |
 | [docs/STORAGE.md](docs/STORAGE.md) | storage module and Telegram files |
 | [docs/TODO_LIST.md](docs/TODO_LIST.md) | todo list |
 | [docs/TESTING.md](docs/TESTING.md) | testing strategy |
