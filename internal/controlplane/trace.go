@@ -195,7 +195,7 @@ func traceStepInfo(trace core.RunTrace, step core.TraceStep) InfoData {
 		}
 		text = append(text, strings.Join(lines, "\n"))
 	}
-	return InfoData{Title: traceStepTitle(step), Text: strings.Join(text, "\n\n"), Rows: rows}
+	return InfoData{Title: traceStepTitle(step), Text: strings.Join(text, "\n\n")}
 }
 
 func traceStepCost(step core.TraceStep) string {
