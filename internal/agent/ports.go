@@ -74,20 +74,22 @@ type ToolBatch struct {
 // Step is one successful model generation (a run_steps row). StopReason is a
 // provider stop reason or "compact" for a summary generation. MessageID is
 // the reply it streamed ("" for a summary); Retries counts the attempts that
-// failed before it, RetryReason is the error kind of the last. Fallback is
-// the model that made it: 0 the task's own, n its nth fallback.
+// failed before it, RetryReason is the error kind of the last. The model
+// that made it is the compact model when CompactModel is set, else Fallback:
+// 0 the task's own, n its nth fallback.
 type Step struct {
-	RunID       string
-	Model       string
-	Provider    string
-	Usage       providers.Usage
-	StopReason  string
-	Latency     time.Duration
-	ToolCalls   int
-	MessageID   string
-	Retries     int
-	RetryReason string
-	Fallback    int
+	RunID        string
+	Model        string
+	Provider     string
+	Usage        providers.Usage
+	StopReason   string
+	Latency      time.Duration
+	ToolCalls    int
+	MessageID    string
+	Retries      int
+	RetryReason  string
+	Fallback     int
+	CompactModel bool
 }
 
 // Admission is Authorize's answer for one call; Reason goes back to the model

@@ -26,21 +26,23 @@ type generation struct {
 const CompactStopReason = "compact"
 
 // recordStep stores one successful generation as a run step and counts its tokens
-// against the run's budget; messageID is the reply it streamed, if any.
-func (r *run) recordStep(ctx context.Context, response providers.Response, stopReason string, latency time.Duration, messageID string) {
+// against the run's budget; messageID is the reply it streamed, if any, and
+// compact says the compact model made it.
+func (r *run) recordStep(ctx context.Context, response providers.Response, stopReason string, latency time.Duration, messageID string, compact bool) {
 	r.state.Tokens += response.Usage.PromptTokens + response.Usage.OutputTokens
 	r.Journal.RecordStep(ctx, Step{
-		RunID:       r.task.RunID,
-		Model:       response.Model,
-		Provider:    response.Provider,
-		Usage:       response.Usage,
-		StopReason:  stopReason,
-		Latency:     latency,
-		ToolCalls:   len(response.ToolCalls),
-		MessageID:   messageID,
-		Retries:     r.retries.count,
-		RetryReason: r.retries.reason,
-		Fallback:    r.state.Fallbacks,
+		RunID:        r.task.RunID,
+		Model:        response.Model,
+		Provider:     response.Provider,
+		Usage:        response.Usage,
+		StopReason:   stopReason,
+		Latency:      latency,
+		ToolCalls:    len(response.ToolCalls),
+		MessageID:    messageID,
+		Retries:      r.retries.count,
+		RetryReason:  r.retries.reason,
+		Fallback:     r.state.Fallbacks,
+		CompactModel: compact,
 	})
 }
 
@@ -113,12 +115,13 @@ func (r *run) withRetry(ctx context.Context, attempt func() error, settle func(e
 	}
 }
 
-// summaryModel generates summaries with model and records every successful one
-// as a compact step of the run; a transient failure is retried like a main
-// generation.
+// summaryModel generates summaries with model (the compact model when compact
+// is set) and records every successful one as a compact step of the run; a
+// transient failure is retried like a main generation.
 type summaryModel struct {
-	r     *run
-	model Model
+	r       *run
+	model   Model
+	compact bool
 }
 
 func (m summaryModel) Generate(ctx context.Context, request providers.Request) (providers.Response, error) {
@@ -128,7 +131,7 @@ func (m summaryModel) Generate(ctx context.Context, request providers.Request) (
 		var err error
 		response, latency, err = m.r.generateOnSlot(ctx, m.model, request)
 		if err == nil {
-			m.r.recordStep(ctx, response, CompactStopReason, latency, "")
+			m.r.recordStep(ctx, response, CompactStopReason, latency, "", m.compact)
 		}
 		return err
 	}, nil)
@@ -257,7 +260,7 @@ func (r *run) generate(ctx context.Context, request providers.Request) (generati
 		r.Sink.Emit(Event{Kind: EventActivity, SessionID: r.task.SessionID, RunID: r.task.RunID})
 	}
 	if err == nil {
-		r.recordStep(ctx, response, stepStopReason(response), latency, gen.assistant.ID)
+		r.recordStep(ctx, response, stepStopReason(response), latency, gen.assistant.ID, false)
 	}
 	add(sanitizer.Flush())
 	if flushErr := flush(true); flushErr != nil {

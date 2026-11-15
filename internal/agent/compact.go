@@ -30,6 +30,8 @@ type CompactRequest struct {
 	WindowTokens        int
 	CompactModel        Model
 	CompactWindowTokens int
+	// Fallbacks take over, as in a run, when Model fails.
+	Fallbacks []Fallback
 	// BaseTokens estimates what every request sends besides the history.
 	BaseTokens int
 }
@@ -53,6 +55,7 @@ func (e *Engine) Compact(ctx context.Context, req CompactRequest) (transcript.Me
 		WindowTokens:        req.WindowTokens,
 		CompactModel:        req.CompactModel,
 		CompactWindowTokens: req.CompactWindowTokens,
+		Fallbacks:           req.Fallbacks,
 		Continues:           req.Continues,
 	}, window)
 	previous, messages := r.history.window()
@@ -139,31 +142,51 @@ func (r *run) chain() []string {
 	return append([]string{r.task.RunID}, r.task.Continues...)
 }
 
-// summary asks the compact model, when set, or else the step's own request, so
-// the provider reuses its cached prefix; without either, or when that fails, the
-// run's model summarises the covered history on its own, in chunks.
+// summary writes the summary of the covered history; when the run's model
+// fails at it, the run moves on to its next fallback as a step would, and the
+// fallback writes it.
 func (r *run) summary(ctx context.Context, reuse *providers.Request, previous *transcript.Compaction, covered []transcript.Message) (string, error) {
+	for {
+		text, err := r.summaryOnce(ctx, reuse, previous, covered)
+		if err == nil || ctx.Err() != nil {
+			return text, err
+		}
+		next, ok := r.nextFallback(ctx, err)
+		if !ok {
+			return "", err
+		}
+		if err := r.moveTo(ctx, next, err); err != nil {
+			return "", err
+		}
+		reuse = nil
+	}
+}
+
+// summaryOnce asks the compact model, when set, or else the step's own
+// request, so the provider reuses its cached prefix; without either, or when
+// that fails, the run's model summarises on its own, in chunks.
+func (r *run) summaryOnce(ctx context.Context, reuse *providers.Request, previous *transcript.Compaction, covered []transcript.Message) (string, error) {
 	if r.task.CompactModel != nil || reuse != nil {
 		text, err := r.preferredSummary(ctx, reuse, previous, covered)
 		if err == nil || ctx.Err() != nil {
 			return text, err
 		}
 	}
-	return r.chunkedSummary(ctx, r.task.Model, r.contextLimit()/2, previous, covered)
+	return r.chunkedSummary(ctx, summaryModel{r: r, model: r.task.Model}, r.contextLimit()/2, previous, covered)
 }
 
 func (r *run) preferredSummary(ctx context.Context, reuse *providers.Request, previous *transcript.Compaction, covered []transcript.Message) (string, error) {
 	if r.task.CompactModel != nil {
 		limit := ContextLimit(r.task.CompactModel, r.task.CompactWindowTokens, 0)
-		return r.chunkedSummary(ctx, r.task.CompactModel, limit/2, previous, covered)
+		return r.chunkedSummary(ctx, summaryModel{r: r, model: r.task.CompactModel, compact: true}, limit/2, previous, covered)
 	}
 	return r.prefixSummary(ctx, *reuse)
 }
 
 // chunkedSummary summarises the covered history with model, outside the run's
 // own request, in chunks of about chunkTokens.
-func (r *run) chunkedSummary(ctx context.Context, model Model, chunkTokens int, previous *transcript.Compaction, covered []transcript.Message) (string, error) {
-	return agentcontext.Summarize(ctx, summaryModel{r: r, model: model}, agentcontext.SummaryInput{
+func (r *run) chunkedSummary(ctx context.Context, model summaryModel, chunkTokens int, previous *transcript.Compaction, covered []transcript.Message) (string, error) {
+	return agentcontext.Summarize(ctx, model, agentcontext.SummaryInput{
 		Previous:    agentcontext.SummaryText(previous),
 		Messages:    covered,
 		ChunkTokens: chunkTokens,

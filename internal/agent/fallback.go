@@ -34,33 +34,50 @@ func fallbackHelps(err error) bool {
 	}
 }
 
-// fallBack moves the run to its next fallback after its model failed with err:
-// the failed reply is sealed, the model left is recorded as a fallback step,
-// and a note tells the user and the model. False when no fallback applies.
+// fallBack moves the run to its next fallback after a step's generation
+// failed with err: the step is generated again there and the failed reply is
+// sealed. False when no fallback applies.
 func (r *run) fallBack(ctx context.Context, gen generation, err error) (bool, error) {
-	if ctx.Err() != nil || r.state.Fallbacks >= len(r.task.Fallbacks) || !fallbackHelps(err) {
+	next, ok := r.nextFallback(ctx, err)
+	if !ok {
 		return false, nil
 	}
-	provider, model := modelIdentity(r.task.Model).Provider, modelIdentity(r.task.Model).Model
-	next := r.task.Fallbacks[r.state.Fallbacks]
-	r.state.Fallbacks++
 	r.state.Steps--
+	if err := r.dropPartial(ctx, gen, "Generation failed; the run moved on to "+next.Label+"."); err != nil {
+		return false, err
+	}
+	return true, r.moveTo(ctx, next, err)
+}
+
+// nextFallback is the fallback a run moves on to after its model failed with
+// err; false when none is left or another model would fail the same way.
+func (r *run) nextFallback(ctx context.Context, err error) (Fallback, bool) {
+	if ctx.Err() != nil || r.state.Fallbacks >= len(r.task.Fallbacks) || !fallbackHelps(err) {
+		return Fallback{}, false
+	}
+	return r.task.Fallbacks[r.state.Fallbacks], true
+}
+
+// moveTo makes next the run's model after its model failed with err: the
+// model left is recorded as a fallback step, and a note tells the user and
+// the model.
+func (r *run) moveTo(ctx context.Context, next Fallback, err error) error {
+	left := modelIdentity(r.task.Model)
+	r.Journal.RecordStep(ctx, Step{RunID: r.task.RunID, Model: left.Model, Provider: left.Provider, StopReason: FallbackStopReason, Fallback: r.state.Fallbacks})
+	r.state.Fallbacks++
 	r.useFallback(next)
 	switch {
 	case !ToolUseAllowed(next.Model):
 		r.tools = nil
-	case r.tools == nil:
-		r.offerTools(r.Tools.Specs(ctx), nil)
-	}
-	r.Journal.RecordStep(ctx, Step{RunID: r.task.RunID, Model: model, Provider: provider, StopReason: FallbackStopReason, Fallback: r.state.Fallbacks - 1})
-	if err := r.dropPartial(ctx, gen, "Generation failed; the run moved on to "+next.Label+"."); err != nil {
-		return false, err
+	case r.tools == nil && r.Tools != nil:
+		_, messages := r.history.window()
+		r.offerTools(r.Tools.Specs(ctx), messages)
 	}
 	note := fmt.Sprintf("The model failed (%v). The run continues on %s.", err, next.Label)
-	if model != "" {
-		note = fmt.Sprintf("%s failed (%v). The run continues on %s.", model, err, next.Label)
+	if left.Model != "" {
+		note = fmt.Sprintf("%s failed (%v). The run continues on %s.", left.Model, err, next.Label)
 	}
-	return true, r.appendEngineMessage(ctx, transcript.OriginEngine, note)
+	return r.appendEngineMessage(ctx, transcript.OriginEngine, note)
 }
 
 // useFallback makes fallback the run's model; what the run learned about the
