@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 
+	"github.com/Suren878/matrixclaw/internal/agent"
 	"github.com/Suren878/matrixclaw/internal/core"
 )
 
@@ -57,7 +58,8 @@ func scanRunStep(row rowScanner) (core.RunStep, error) {
 
 // usageQuery wraps a SELECT over run_steps s joined to runs r (sel, up to its
 // FROM) in the scope filter picks: a session's tree through parent_session_id
-// and steps since a time. Stored times are UTC with a Z, so a bound without
+// and steps since a time; fallback rows, which generated nothing, are left
+// out. Stored times are UTC with a Z, so a bound without
 // the zone compares right to the nanosecond.
 func usageQuery(sel string, filter core.UsageFilter) (string, []any) {
 	query := sel + " FROM run_steps s JOIN runs r ON r.id = s.run_id"
@@ -69,8 +71,10 @@ func usageQuery(sel string, filter core.UsageFilter) (string, []any) {
 ` + query + " JOIN tree ON tree.id = r.session_id"
 		args = append(args, filter.SessionID)
 	}
+	query += " WHERE s.stop_reason <> ?"
+	args = append(args, agent.FallbackStopReason)
 	if !filter.Since.IsZero() {
-		query += " WHERE s.created_at >= ?"
+		query += " AND s.created_at >= ?"
 		args = append(args, filter.Since.UTC().Format("2006-01-02T15:04:05.999999999"))
 	}
 	return query, args

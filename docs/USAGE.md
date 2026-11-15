@@ -28,7 +28,8 @@ A model's price is the first of:
    overrides), learned whenever the provider's models are listed and kept in
    `runtime/context-windows.json` with the other model metadata;
 3. the built-in table (`internal/providers/pricing_table.go`): Standard-tier
-   list prices of OpenAI, Anthropic (5-minute cache writes), Gemini (paid
+   list prices of OpenAI, Anthropic (5-minute cache writes, the only cache
+   the Anthropic adapter asks for), Gemini (paid
    tier), DeepSeek, xAI and Z.AI, read from their pricing pages on
    2026-11-14, with each provider's long-prompt prices, DeepSeek's peak hours
    and announced price changes from their dates. A dated snapshot
@@ -62,7 +63,8 @@ price; writes priced above input make them smaller.
 ## /usage
 
 `/usage` (TUI and Telegram, `GET /v1/sessions/{id}/usage`) covers the session
-with its subagents: cost, cache savings, tokens, by model and by day in
+with its subagents: cost, cache savings, tokens, by provider and model (a
+fallback model's steps under its own provider) and by day in
 `daemon.timezone`, and where the session and the day stand against their
 limits. `/usage days` (`GET /v1/usage?days=14`) covers every session over the
 last two weeks. The TUI header shows the session's cost so far after the
