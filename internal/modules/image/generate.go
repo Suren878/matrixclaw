@@ -368,4 +368,3 @@ func download(ctx context.Context, url string) ([]byte, error) {
 	}
 	return data, nil
 }
-
