@@ -180,12 +180,7 @@ func goalInfoData(goal *core.SessionGoal) InfoData {
 	if goal.LastBlocker != "" && goal.Status == core.GoalActive {
 		rows = append(rows, InfoRow{Label: "Blocker", Value: fmt.Sprintf("%s (reported %d of 3)", goal.LastBlocker, goal.BlockerRepeats)})
 	}
-	lines := make([]string, 0, len(rows)+2)
-	for _, row := range rows {
-		lines = append(lines, row.Label+": "+row.Value)
-	}
-	lines = append(lines, "", goalUsage)
-	return InfoData{Title: "Goal", Text: strings.Join(lines, "\n"), Rows: rows}
+	return InfoData{Title: "Goal", Text: infoLines(rows) + "\n\n" + goalUsage, Rows: rows}
 }
 
 // GoalLine is a goal in one short line for status displays, "" without one.

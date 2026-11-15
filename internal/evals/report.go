@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"text/tabwriter"
 	"time"
 
 	"github.com/Suren878/matrixclaw/internal/agent"
+	agentcontext "github.com/Suren878/matrixclaw/internal/agent/context"
 	"github.com/Suren878/matrixclaw/internal/core"
 )
 
@@ -28,7 +28,7 @@ func WriteTasks(w io.Writer, result Result) {
 	for _, task := range result.Tasks {
 		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			task.Task, passWord(task.Passed), orDash(string(task.RunStatus)), orDash(string(task.StopReason)), task.Steps,
-			tokens(task.PromptTokens), tokens(task.CacheReadTokens), tokens(task.CacheWriteTokens), tokens(task.OutputTokens),
+			agentcontext.FormatShortNumber(int(task.PromptTokens)), agentcontext.FormatShortNumber(int(task.CacheReadTokens)), agentcontext.FormatShortNumber(int(task.CacheWriteTokens)), agentcontext.FormatShortNumber(int(task.OutputTokens)),
 			cost(task.CostUSD, task.UnpricedSteps), wallTime(task.WallMillis))
 	}
 	_ = table.Flush()
@@ -91,7 +91,7 @@ func WriteSummary(w io.Writer, results []Result) {
 		}
 		_, _ = fmt.Fprintf(table, "%s\t%d\t%d\t%d%%\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			group.name, group.tasks, group.passed, rate, group.loops, group.budgets, group.steps,
-			tokens(group.prompt), tokens(group.cacheRead), tokens(group.cacheWrite), tokens(group.output),
+			agentcontext.FormatShortNumber(int(group.prompt)), agentcontext.FormatShortNumber(int(group.cacheRead)), agentcontext.FormatShortNumber(int(group.cacheWrite)), agentcontext.FormatShortNumber(int(group.output)),
 			cost(group.costUSD, group.unpriced), wallTime(group.wallMs))
 	}
 	_ = table.Flush()
@@ -140,17 +140,6 @@ func orDash(value string) string {
 		return "-"
 	}
 	return value
-}
-
-func tokens(n int64) string {
-	switch {
-	case n >= 1_000_000:
-		return strconv.FormatFloat(float64(n)/1_000_000, 'f', 1, 64) + "M"
-	case n >= 10_000:
-		return strconv.FormatInt(n/1000, 10) + "k"
-	default:
-		return strconv.FormatInt(n, 10)
-	}
 }
 
 // cost is an amount in dollars, "unknown" when no step had a price and with
