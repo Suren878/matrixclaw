@@ -141,3 +141,23 @@ func TestPlanModeBlocksALoadedMCPToolAsItBlocksAnOfferedOne(t *testing.T) {
 		t.Fatalf("results = %q", results)
 	}
 }
+
+func TestARunWithMCPResourcesIsToldWhenToReadThem(t *testing.T) {
+	t.Parallel()
+	app, db, _, dir := permissionCore(t, core.Config{})
+	app.SetTools(tools.NewRegistry(outputTool{spec: recoveryToolSpec("list_mcp_resources", tools.EffectReadOnly)}))
+	var system string
+	app.SetSessionLLMs(recoveryLLMs{runtime: generationRuntimeFunc(func(_ context.Context, request providers.Request) (providers.Response, error) {
+		system = request.SystemPrompt
+		return providers.Response{Text: "Done."}, nil
+	})})
+	run := acceptRun(t, db, permissionSession(t, db, "session_resources", dir, core.PermissionModeDefault, ""), "resources")
+
+	if err := app.ExecuteRun(context.Background(), run.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(system, "MCP resources:\n- list_mcp_resources lists") {
+		t.Fatalf("system prompt lacks the resources guidance:\n%s", system)
+	}
+}
