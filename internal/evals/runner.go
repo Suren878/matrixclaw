@@ -24,7 +24,8 @@ const (
 )
 
 // TaskResult is how one task went. It passed when its run completed and the
-// check exited 0; Steps leaves out summaries, the token counts do not.
+// check exited 0. Steps, tokens and cost cover the task's session with its
+// subagents and wake runs, as GET /v1/sessions/{id}/usage reports them.
 type TaskResult struct {
 	Task             string           `json:"task"`
 	Passed           bool             `json:"passed"`
@@ -36,6 +37,8 @@ type TaskResult struct {
 	OutputTokens     int64            `json:"output_tokens"`
 	CacheReadTokens  int64            `json:"cache_read_tokens"`
 	CacheWriteTokens int64            `json:"cache_write_tokens"`
+	CostUSD          float64          `json:"cost_usd"`
+	UnpricedSteps    int              `json:"unpriced_steps,omitempty"`
 	WallMillis       int64            `json:"wall_ms"`
 	CheckExit        int              `json:"check_exit"`
 	CheckOutput      string           `json:"check_output,omitempty"`
@@ -58,30 +61,38 @@ func (r taskRunner) run(ctx context.Context, task Task) TaskResult {
 		result.Error = err.Error()
 		return result
 	}
-	reply, err := r.runAgent(ctx, task, workspace, &result)
+	sessionID, reply, err := r.runAgent(ctx, task, workspace, &result)
 	if err != nil {
 		result.Error = err.Error()
 	}
 	if result.RunStatus == "" {
 		return result
 	}
-	replyPath := filepath.Join(r.dir, "replies", task.Name+".txt")
-	if err := os.MkdirAll(filepath.Dir(replyPath), 0o700); err != nil {
+	if err := r.check(ctx, task, workspace, reply, &result); err != nil {
 		result.Error = err.Error()
-		return result
 	}
-	if err := os.WriteFile(replyPath, []byte(reply), 0o600); err != nil {
-		result.Error = err.Error()
-		return result
-	}
-	result.CheckExit, result.CheckOutput = runCheck(ctx, task.Check, workspace, replyPath)
-	result.Passed = result.RunStatus == core.RunStatusCompleted && result.CheckExit == 0
+	r.countUsage(ctx, sessionID, &result)
 	return result
 }
 
+// check runs the task's check over the workspace and the run's reply.
+func (r taskRunner) check(ctx context.Context, task Task, workspace, reply string, result *TaskResult) error {
+	replyPath := filepath.Join(r.dir, "replies", task.Name+".txt")
+	if err := os.MkdirAll(filepath.Dir(replyPath), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(replyPath, []byte(reply), 0o600); err != nil {
+		return err
+	}
+	result.CheckExit, result.CheckOutput = runCheck(ctx, task.Check, workspace, replyPath)
+	result.Passed = result.RunStatus == core.RunStatusCompleted && result.CheckExit == 0
+	return nil
+}
+
 // runAgent sends the prompt in a new full_auto session, waits for the run to
-// end (cancelling it after the timeout) and returns its final reply.
-func (r taskRunner) runAgent(ctx context.Context, task Task, workspace string, result *TaskResult) (string, error) {
+// end (cancelling it after the timeout) and returns the session and the run's
+// final reply.
+func (r taskRunner) runAgent(ctx context.Context, task Task, workspace string, result *TaskResult) (string, string, error) {
 	session, err := r.client.CreateSessionWithRequest(ctx, core.CreateSessionRequest{
 		Title:          "eval " + task.Name,
 		WorkingDir:     workspace,
@@ -90,16 +101,16 @@ func (r taskRunner) runAgent(ctx context.Context, task Task, workspace string, r
 		PermissionMode: string(core.PermissionModeFullAuto),
 	})
 	if err != nil {
-		return "", fmt.Errorf("create session: %w", err)
+		return "", "", fmt.Errorf("create session: %w", err)
 	}
 	accepted, err := r.client.Send(ctx, core.HandleMessageInput{SessionID: session.ID, Text: task.Prompt, WorkingDir: workspace})
 	if err != nil {
-		return "", fmt.Errorf("send prompt: %w", err)
+		return session.ID, "", fmt.Errorf("send prompt: %w", err)
 	}
 	sent := time.Now()
 	runID := accepted.Run.ID
 	if runID == "" {
-		return "", fmt.Errorf("prompt was %s, no run started", accepted.Status)
+		return session.ID, "", fmt.Errorf("prompt was %s, no run started", accepted.Status)
 	}
 	waitErr := r.waitRun(ctx, runID)
 
@@ -110,31 +121,34 @@ func (r taskRunner) runAgent(ctx context.Context, task Task, workspace string, r
 	}
 	run, err := r.client.GetRun(after, runID)
 	if err != nil {
-		return "", errors.Join(waitErr, fmt.Errorf("read run: %w", err))
+		return session.ID, "", errors.Join(waitErr, fmt.Errorf("read run: %w", err))
 	}
 	result.RunStatus, result.StopReason, result.RunError = run.Status, run.StopReason, run.Error
 	result.WallMillis = time.Since(sent).Milliseconds()
 	if run.FinishedAt != nil {
 		result.WallMillis = run.FinishedAt.Sub(run.StartedAt).Milliseconds()
 	}
-	steps, err := r.client.RunSteps(after, runID)
-	if err != nil {
-		return "", errors.Join(waitErr, fmt.Errorf("read run steps: %w", err))
-	}
-	for _, step := range steps {
-		if step.StopReason != agent.CompactStopReason {
-			result.Steps++
-		}
-		result.PromptTokens += step.PromptTokens
-		result.OutputTokens += step.OutputTokens
-		result.CacheReadTokens += step.CacheReadTokens
-		result.CacheWriteTokens += step.CacheWriteTokens
-	}
 	messages, err := r.client.ListMessagesAfter(after, session.ID, 0, 0)
 	if err != nil {
-		return "", errors.Join(waitErr, fmt.Errorf("read transcript: %w", err))
+		return session.ID, "", errors.Join(waitErr, fmt.Errorf("read transcript: %w", err))
 	}
-	return transcript.RunReply(messages, runID), waitErr
+	return session.ID, transcript.RunReply(messages, runID), waitErr
+}
+
+// countUsage adds what the task's session and its subagents spent by the
+// time the check ended to result.
+func (r taskRunner) countUsage(ctx context.Context, sessionID string, result *TaskResult) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cleanupTimeout)
+	defer cancel()
+	usage, err := r.client.SessionUsage(ctx, sessionID)
+	if err != nil {
+		result.Error = strings.Trim(result.Error+"; read usage: "+err.Error(), "; ")
+		return
+	}
+	total := usage.Summary
+	result.Steps, result.UnpricedSteps, result.CostUSD = total.Steps, total.UnpricedSteps, total.CostUSD
+	result.PromptTokens, result.OutputTokens = total.PromptTokens, total.OutputTokens
+	result.CacheReadTokens, result.CacheWriteTokens = total.CacheReadTokens, total.CacheWriteTokens
 }
 
 func (r taskRunner) waitRun(ctx context.Context, runID string) error {

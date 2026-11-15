@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Suren878/matrixclaw/internal/agent"
+	"github.com/Suren878/matrixclaw/internal/core"
 )
 
 // Group names what a result measured: its label, else provider/model.
@@ -23,21 +24,22 @@ func (r Result) Group() string {
 // WriteTasks prints one line per task of result.
 func WriteTasks(w io.Writer, result Result) {
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(table, "TASK\tRESULT\tRUN\tSTOP\tSTEPS\tPROMPT\tCACHE READ\tCACHE WRITE\tOUTPUT\tTIME")
+	_, _ = fmt.Fprintln(table, "TASK\tRESULT\tRUN\tSTOP\tSTEPS\tPROMPT\tCACHE READ\tCACHE WRITE\tOUTPUT\tCOST\tTIME")
 	for _, task := range result.Tasks {
-		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			task.Task, passWord(task.Passed), orDash(string(task.RunStatus)), orDash(string(task.StopReason)), task.Steps,
 			tokens(task.PromptTokens), tokens(task.CacheReadTokens), tokens(task.CacheWriteTokens), tokens(task.OutputTokens),
-			wallTime(task.WallMillis))
+			cost(task.CostUSD, task.UnpricedSteps), wallTime(task.WallMillis))
 	}
 	_ = table.Flush()
 }
 
 type groupSummary struct {
-	name                                          string
-	tasks, passed, loops, budgets, steps          int
-	prompt, cacheRead, cacheWrite, output, wallMs int64
-	byTask                                        map[string][2]int // passed, runs
+	name                                           string
+	tasks, passed, loops, budgets, steps, unpriced int
+	prompt, cacheRead, cacheWrite, output, wallMs  int64
+	costUSD                                        float64
+	byTask                                         map[string][2]int // passed, runs
 }
 
 func summarize(results []Result) []*groupSummary {
@@ -70,24 +72,27 @@ func summarize(results []Result) []*groupSummary {
 			group.cacheWrite += task.CacheWriteTokens
 			group.output += task.OutputTokens
 			group.wallMs += task.WallMillis
+			group.costUSD += task.CostUSD
+			group.unpriced += task.UnpricedSteps
 		}
 	}
 	return groups
 }
 
 // WriteSummary prints one line per group: tasks run, passes, loop-guard and
-// budget stops, and totals of steps, tokens and run time.
+// budget stops, and totals of steps, tokens, cost and run time.
 func WriteSummary(w io.Writer, results []Result) {
 	table := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(table, "RUN\tTASKS\tPASSED\tRATE\tLOOP STOPS\tBUDGET STOPS\tSTEPS\tPROMPT\tCACHE READ\tCACHE WRITE\tOUTPUT\tTIME")
+	_, _ = fmt.Fprintln(table, "RUN\tTASKS\tPASSED\tRATE\tLOOP STOPS\tBUDGET STOPS\tSTEPS\tPROMPT\tCACHE READ\tCACHE WRITE\tOUTPUT\tCOST\tTIME")
 	for _, group := range summarize(results) {
 		rate := 0
 		if group.tasks > 0 {
 			rate = group.passed * 100 / group.tasks
 		}
-		_, _ = fmt.Fprintf(table, "%s\t%d\t%d\t%d%%\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\n",
+		_, _ = fmt.Fprintf(table, "%s\t%d\t%d\t%d%%\t%d\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			group.name, group.tasks, group.passed, rate, group.loops, group.budgets, group.steps,
-			tokens(group.prompt), tokens(group.cacheRead), tokens(group.cacheWrite), tokens(group.output), wallTime(group.wallMs))
+			tokens(group.prompt), tokens(group.cacheRead), tokens(group.cacheWrite), tokens(group.output),
+			cost(group.costUSD, group.unpriced), wallTime(group.wallMs))
 	}
 	_ = table.Flush()
 }
@@ -145,6 +150,19 @@ func tokens(n int64) string {
 		return strconv.FormatInt(n/1000, 10) + "k"
 	default:
 		return strconv.FormatInt(n, 10)
+	}
+}
+
+// cost is an amount in dollars, "unknown" when no step had a price and with
+// "+ unknown" when some had none.
+func cost(usd float64, unpriced int) string {
+	switch {
+	case unpriced == 0:
+		return core.FormatUSD(usd)
+	case usd == 0:
+		return "unknown"
+	default:
+		return core.FormatUSD(usd) + " + unknown"
 	}
 }
 

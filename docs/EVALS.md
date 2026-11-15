@@ -91,16 +91,19 @@ Per task, in the result file:
 |---|---|
 | `passed` | run completed and check exited 0 |
 | `run_status`, `stop_reason`, `run_error` | how the run ended (`done`, `budget_exhausted`, `loop_detected`, ...) |
-| `steps` | model generations of the run, summaries left out |
-| `prompt_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` | sums over the run's `run_steps`, summaries included |
+| `steps` | model generations of the task, summaries included |
+| `prompt_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` | token sums of those generations |
+| `cost_usd`, `unpriced_steps` | their cost at the provider's price ([USAGE.md](USAGE.md#prices)) and how many had no price |
 | `wall_ms` | the run's time from start to end, waits for background work included |
 | `check_exit`, `check_output` | the check's exit code and the end of its output |
 | `error` | what kept the harness from running the task, or the timeout |
 
-The run's `run_steps` cover the run itself: the runs of subagents it starts
-and wake runs after it are not counted. The report's `LOOP STOPS` and
-`BUDGET STOPS` count runs that stopped with `loop_detected` and
-`budget_exhausted`.
+Steps, tokens and cost are the task session's usage
+(`GET /v1/sessions/{id}/usage`) once the check has run: the prompt's run, the
+wake runs after it and the runs of the subagents it started; work still
+running then is not counted. The report's `COST` says `unknown` for steps
+without a price. `LOOP STOPS` and `BUDGET STOPS` count runs that stopped with
+`loop_detected` and `budget_exhausted`.
 
 ## The suite
 
