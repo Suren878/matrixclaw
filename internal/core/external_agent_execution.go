@@ -62,6 +62,9 @@ func (c *Core) externalRuntime(agentID string) (externalagents.RuntimeAgent, err
 
 func (c *Core) executeExternalAgentRun(ctx context.Context, runCtx context.Context, claimed claimedRun, runtime externalagents.RuntimeAgent, attachment externalagents.SessionAttachment, externalSession externalagents.ExternalSession) error {
 	run := claimed.Run
+	// A write the run started is not cut by its stop, so whether a reply was
+	// saved is known when the stop is handled; runCtx tells the stop.
+	ctx = context.WithoutCancel(ctx)
 	var assistant transcript.Message
 	assistantSaved := false
 	// fail ends the run with err, unless the run was stopped meanwhile: then
