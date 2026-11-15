@@ -38,24 +38,27 @@ message, no goal run started), a review starts if all of these hold:
 (`daemon.compact_model`), else the session's model. It gets the conversation
 since the last review, rendered as summaries render history and cut to the
 newest 24k tokens (a third of a smaller window), the skills the session
-loaded with their instructions, and the memory entries runs already see. It
+loaded with their instructions, and the memory index a run of the session
+gets ([MEMORY.md](MEMORY.md#the-index-in-the-prompt)). It
 looks for corrections of style or workflow by the user, non-trivial techniques
 that worked, and loaded skills that proved wrong or outdated, and answers with
 JSON:
 
 ```json
 {"skills": [{"name": "...", "description": "Use when ...", "body": "...", "updates": ""}],
- "memories": [{"scope": "user", "content": "..."}]}
+ "memories": [{"scope": "user", "description": "...", "content": "..."}]}
 ```
 
 At most 3 skills and 5 memories are kept. A skill needs a name (≤ 64
 characters), a description that starts with "Use when" (≤ 60 characters) and
 a body (≤ 8000 characters) that records lessons, not a log of the session;
 `updates` names a loaded skill it rewrites, and an unknown id makes it a new
-skill. A memory is one sentence of at most 300 characters; `project` scope
+skill. A memory is one sentence of at most 300 characters with a description
+for the index (≤ 100 characters, left out when longer); `project` scope
 binds it to the session's working directory. Items breaking a rule are
-dropped; a reply without a JSON object is ignored. Memories that runs already
-see or that are already suggested are not filed again.
+dropped; a reply without a JSON object is ignored. A memory a memory search
+finds among the entries runs see, or among the suggestions, with the same
+text is not filed again.
 
 **Where results go.**
 
