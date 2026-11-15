@@ -186,6 +186,7 @@ func (s *Server) routeTable() []route {
 		// A command's own requests meet their routes' policies.
 		{"GET /v1/commands", open, s.handleCommands},
 		{"POST /v1/commands", open, s.handleCommands},
+		{"POST /v1/toolview", open, withBodyLimit(toolViewJSONBodyLimitBytes, s.handleToolView)},
 		{"GET /v1/events", open, s.handleEvents},
 		{"GET /v1/messages", open, s.handleMessages},
 		{"POST /v1/messages", sessionInBody, s.handleMessageCreate},

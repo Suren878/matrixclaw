@@ -96,6 +96,7 @@ var clientRoutes = []struct {
 	// The web client.
 	{"GET", "/v1/commands", "GET /v1/commands"},
 	{"POST", "/v1/commands", "POST /v1/commands"},
+	{"POST", "/v1/toolview", "POST /v1/toolview"},
 
 	// Modules.
 	{"GET", "/v1/modules", "GET /v1/modules"},

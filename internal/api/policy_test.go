@@ -69,6 +69,7 @@ var routePolicies = map[string]string{
 	"GET /v1/snapshot":                                        "open",
 	"GET /v1/commands":                                        "open",
 	"POST /v1/commands":                                       "open",
+	"POST /v1/toolview":                                       "open",
 	"GET /v1/events":                                          "open",
 	"GET /v1/messages":                                        "open",
 	"POST /v1/messages":                                       "session(body)",
