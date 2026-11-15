@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Suren878/matrixclaw/clients/web"
 	"github.com/Suren878/matrixclaw/internal/api"
 	"github.com/Suren878/matrixclaw/internal/automation"
 	"github.com/Suren878/matrixclaw/internal/checkpoint"
@@ -173,7 +174,7 @@ func Run(ctx context.Context) error {
 		_ = daemon.set.Close()
 	}()
 	httpServer := &http.Server{
-		Handler:           server.Handler(),
+		Handler:           daemonHandler(server.Handler(), web.Handler(func() bool { return appliedConfig().Daemon.Web.On() })),
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -222,6 +223,14 @@ func Run(ctx context.Context) error {
 	case err := <-errCh:
 		return err
 	}
+}
+
+// daemonHandler serves the API under /v1/ and the web client at every other path.
+func daemonHandler(api http.Handler, webClient http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/v1/", api)
+	mux.Handle("/", webClient)
+	return mux
 }
 
 // loginShellTimeout bounds the one login shell that reads the profile's
