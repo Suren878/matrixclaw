@@ -104,3 +104,11 @@ blue" edits that picture.
   none, the assistant says so; with a subagent that can see images it may
   offer a new picture drawn from a description of the photo instead, and says
   that it is not an edit of the original.
+
+## Images tools return
+
+An image a tool returns (a browser screenshot from an MCP server, say) is
+saved to temporary storage under `tool-images/<session>/` and the session's
+history refers to it by path, like a photo you send; it reaches a model with
+image input with the tool's result. Once temporary storage has removed it,
+the model is told it is no longer available.

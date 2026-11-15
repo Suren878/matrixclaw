@@ -395,8 +395,10 @@ provider and model.
   from `/models` capabilities. A 400 naming thinking first drops replayed
   thinking blocks, then the thinking fields, which that runtime then never
   sends again.
-- Tool results carry images (`tools.Result.Images`, kept inline as image
-  parts of the tool message; MCP image content is one source). Anthropic
+- Tool results carry images (`tools.Result.Images`; MCP image content is
+  one source). Core saves them to temporary storage under
+  `tool-images/<session>/` (`core.keepToolImages`) and the tool message
+  keeps image parts by path, as attached images do. Anthropic
   sends them inside the `tool_result` block, Gemini 3 as function response
   parts; other adapters (`providers.ToolImagesAfterResults`) send them in one
   user message after the step's results. A model without image input gets a

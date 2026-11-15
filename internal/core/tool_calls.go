@@ -269,7 +269,7 @@ func (c *Core) runToolCall(ctx context.Context, prepared preparedToolCall, input
 	if err != nil {
 		return result, nil, err
 	}
-	result = c.keepLargeOutput(prepared.SessionID, result)
+	result = c.keepToolImages(call, prepared.ToolName, c.keepLargeOutput(prepared.SessionID, result))
 	return c.afterToolUse(ctx, check, call, prepared.ToolName, result), nil, nil
 }
 
