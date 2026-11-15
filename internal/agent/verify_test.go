@@ -9,6 +9,7 @@ import (
 	"github.com/Suren878/matrixclaw/internal/agent/agenttest"
 	"github.com/Suren878/matrixclaw/internal/providers"
 	"github.com/Suren878/matrixclaw/internal/tools"
+	"github.com/Suren878/matrixclaw/internal/workspace"
 )
 
 func editCall(id, path string) providers.ToolCall {
@@ -151,5 +152,80 @@ func TestVerificationStateSurvivesAPark(t *testing.T) {
 
 	if outcome.Status != agent.StatusCompleted || len(resumed.Requests()) != 2 || !isVerifyNote(lastMessage(resumed.Requests()[1])) {
 		t.Fatalf("outcome = %+v requests = %d", outcome, len(resumed.Requests()))
+	}
+}
+
+// slowTests declares the project's tests as a command other than the obvious one.
+var slowTests = workspace.Checks{Path: "/work/.matrixclaw/checks.json", Dir: "/work", Checks: []workspace.Check{
+	{Name: "test", Command: "go test -tags slow ./...", Dir: "/work", Paths: []string{"*.go", "go.mod"}},
+	{Name: "web", Command: "npm test", Dir: "/work/web", Paths: []string{"web/**"}},
+}}
+
+func runWithChecks(t *testing.T, f *agenttest.Fixture, model agent.Model) agent.Outcome {
+	t.Helper()
+	task := f.Task(model)
+	task.Checks = slowTests
+	return runTask(t, f, task)
+}
+
+func TestDeclaredCheckIsAskedForByItsCommand(t *testing.T) {
+	f := codingFixture()
+	model := agenttest.NewScriptedModel(
+		calls(editCall("e1", "main.go"), bashCall("b1", "go test ./...")),
+		text("Fixed."),
+		calls(bashCall("b2", "go test -tags slow ./...")),
+		text("Fixed; the slow tests pass."),
+	)
+
+	outcome := runWithChecks(t, f, model)
+
+	requests := model.Requests()
+	if outcome.Status != agent.StatusCompleted || outcome.Assistant.Content != "Fixed; the slow tests pass." || len(requests) != 4 {
+		t.Fatalf("outcome = %+v requests = %d", outcome, len(requests))
+	}
+	note := lastMessage(requests[2]).Content
+	if !strings.Contains(note, "`go test -tags slow ./...` in /work") || strings.Contains(note, "npm test") {
+		t.Fatalf("note = %q, want the declared test command only", note)
+	}
+	if len(outcome.RunState.Pending) != 0 {
+		t.Fatalf("pending = %v", outcome.RunState.Pending)
+	}
+}
+
+func TestDeclaredChecksAreSatisfiedOnlyByTheirCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		calls []providers.ToolCall
+		held  bool
+	}{
+		{"docs only", []providers.ToolCall{editCall("e1", "README.md")}, false},
+		{"file no check covers", []providers.ToolCall{editCall("e1", "scripts/deploy.sh")}, false},
+		{"declared command", []providers.ToolCall{editCall("e1", "main.go"), bashCall("b1", "go test -tags slow ./...")}, false},
+		{"from another directory with cd", []providers.ToolCall{editCall("e1", "web/app.ts"), bashCall("b1", "cd web && npm  test 2>&1")}, false},
+		{"with a comment", []providers.ToolCall{editCall("e1", "main.go"), bashCall("b1", "go test -tags slow ./... # the slow suite")}, false},
+		{"after other commands", []providers.ToolCall{editCall("e1", "main.go"), bashCall("b1", "cd /work && go vet ./... && go test -tags slow ./...")}, false},
+		{"obvious command", []providers.ToolCall{editCall("e1", "main.go"), bashCall("b1", "go test ./...")}, true},
+		{"piped", []providers.ToolCall{editCall("e1", "main.go"), bashCall("b1", "go test -tags slow ./... | tail -20")}, true},
+		{"failure masked", []providers.ToolCall{editCall("e1", "main.go"), bashCall("b1", "go test -tags slow ./... || true")}, true},
+		{"not the last statement", []providers.ToolCall{editCall("e1", "main.go"), bashCall("b1", "go test -tags slow ./...; echo done")}, true},
+		{"wrong directory", []providers.ToolCall{editCall("e1", "web/app.ts"), bashCall("b1", "npm test")}, true},
+		{"failed", []providers.ToolCall{editCall("e1", "main.go"), bashCall("b1", "go test -tags slow ./... # fail")}, true},
+		{"changed after the check", []providers.ToolCall{bashCall("b1", "go test -tags slow ./..."), editCall("e1", "main.go")}, true},
+		{"shell writes files", []providers.ToolCall{bashCall("b1", "sed -i 's/a/b/' notes.cfg")}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := codingFixture()
+			model := agenttest.NewScriptedModel(calls(tc.calls...), text("Done."), text("Done, not verified."))
+
+			outcome := runWithChecks(t, f, model)
+
+			want := 2
+			if tc.held {
+				want = 3
+			}
+			if outcome.Status != agent.StatusCompleted || len(model.Requests()) != want {
+				t.Fatalf("outcome = %+v requests = %d, want %d", outcome, len(model.Requests()), want)
+			}
+		})
 	}
 }

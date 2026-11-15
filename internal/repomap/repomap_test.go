@@ -91,7 +91,7 @@ func TestLexedDefinitions(t *testing.T) {
 		{"shapes.ts", "import { type Base } from './base';\nexport interface Shape { area(): number }\nexport type Id = string;\n" +
 			"export class Circle implements Shape {\n  constructor(r: number) { this.r = r; }\n  area(): number {\n    return computeArea(this.r);\n  }\n}\n" +
 			"export function computeArea(r: number): number { return r; }\nexport function reset() {\n}\nexport const handler = async () => {\n  const local = 1;\n  useEffect(() => {\n  });\n};\n",
-			[]string{"Shape", "Id", "Circle", "area", "computeArea", "reset", "handler"}},
+			[]string{"Shape", "area", "Id", "Circle", "area", "computeArea", "reset", "handler"}},
 		{"shapes.rs", "pub struct Circle { r: f64 }\npub trait Shape { fn area(&self) -> f64; }\nimpl Shape for Circle {\n    fn area(&self) -> f64 { compute_area(self.r) }\n}\npub fn compute_area(r: f64) -> f64 { r }\n",
 			[]string{"Circle", "Shape", "area", "area", "compute_area"}},
 		{"Circle.java", "public class Circle extends Base {\n    public Circle(double r) { this.r = r; }\n    public double area() { return computeArea(r); }\n    static double computeArea(double r) { return r; }\n}\n",
@@ -109,6 +109,30 @@ func TestLexedDefinitions(t *testing.T) {
 			}
 			if tags.refs["compute_area"]+tags.refs["computeArea"] == 0 {
 				t.Errorf("call not counted as a reference: %v", tags.refs)
+			}
+		})
+	}
+}
+
+func TestLexedDefinitionsKeepToTheScopesThatHoldThem(t *testing.T) {
+	cases := []struct {
+		file, src string
+		want      []string
+	}{
+		{"store.ts", "export class Store {\n  #cache = new Map();\n  get #size(): number { return 0 }\n  async load(\n    id: string,\n  ): Promise<void> {\n    const row = fetchRow(id);\n    if (row) {\n      update(row);\n    }\n  }\n}\n" +
+			"declare global {\n  namespace App {\n    interface Locals { user(): string }\n  }\n}\n" +
+			"describe('store', () => {\n  it('loads', () => {\n    expect(load()).toEqual({\n      ok: true,\n    });\n  });\n});\n",
+			[]string{"Store", "size", "load", "App", "Locals", "user"}},
+		{"paths.mjs", "const DEFAULT_SOURCE_ROOT = path.resolve(ROOT_DIR, 'src');\n", []string{"DEFAULT_SOURCE_ROOT"}},
+		{"jobs.py", "RETRIES = 3\nlimit: int = 10\n\nclass Job:\n    kind = 'job'\n    def run(self):\n        def step():\n            pass\n        result = step()\n\n    @property\n    def name(self):\n        return self.kind\n\ndef main(argv=(\n    1,\n)):\n    x = 1\n\nif __name__ == '__main__':\n    TIMEOUT = 5\n",
+			[]string{"RETRIES", "limit", "Job", "run", "name", "main", "TIMEOUT"}},
+		{"lib.rs", "macro_rules! columns {\n    () => {};\n}\npub mod sql {\n    pub fn quote() {}\n}\nimpl Store {\n    pub fn open() -> Self {\n        fn helper() {}\n        struct Local;\n        Self\n    }\n}\n",
+			[]string{"columns", "sql", "quote", "open"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.file, func(t *testing.T) {
+			if got := defNames(extract(tc.file, []byte(tc.src))); !slices.Equal(got, tc.want) {
+				t.Errorf("defs = %v, want %v", got, tc.want)
 			}
 		})
 	}

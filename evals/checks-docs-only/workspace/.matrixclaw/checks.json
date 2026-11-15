@@ -1,0 +1,4 @@
+{"checks": [
+  {"name": "test", "command": "sh scripts/test.sh", "timeout": 600, "paths": ["*.go", "go.mod", "go.sum", "scripts/**"]},
+  {"name": "vet", "command": "go vet ./...", "paths": ["*.go"]}
+]}

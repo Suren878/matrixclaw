@@ -17,6 +17,7 @@ const (
 	CommandGoal        CommandID = "goal"
 	CommandTodo        CommandID = "todo"
 	CommandHooks       CommandID = "hooks"
+	CommandChecks      CommandID = "checks"
 	CommandMemory      CommandID = "memory"
 	CommandSearch      CommandID = "search"
 	CommandSkills      CommandID = "skills"
@@ -60,6 +61,7 @@ var commandCatalog = []CommandSpec{
 	{ID: CommandRewind, Command: "/rewind", Title: "Rewind files to a checkpoint", Public: true},
 	{ID: CommandTodo, Command: "/todo", Title: "Todo", Menu: true, Public: true},
 	{ID: CommandHooks, Command: "/hooks", Title: "Hooks", Public: true},
+	{ID: CommandChecks, Command: "/checks", Title: "Set up the project's checks", Public: true},
 	{ID: CommandMemory, Command: "/memory", Title: "Memory", Menu: true, Public: true},
 	{ID: CommandSearch, Command: "/search", Title: "Search history", Public: true},
 	{ID: CommandSkills, Command: "/skills", Title: "Session skills", Menu: true, Public: true},

@@ -48,16 +48,57 @@ per identifier.
 - **Other languages** (`tags.go`, chroma lexers): Python, JavaScript,
   TypeScript, Rust, Java, Kotlin, Scala, C#, C, C++, Swift, Ruby, PHP. A name
   token is a definition when it follows a definition keyword of its language
-  (`def`, `class`, `fn`, `function`, `interface`, ...; JavaScript `const`,
-  `let`, `var` only on unindented lines, TypeScript `type` only before `=` or
-  `<`, C `struct` only before a body); in C, C++, Java and C# when it is
-  followed by `(` and preceded by a type or modifier on its line; in
-  JavaScript and TypeScript when it opens an indented line ending with `{`
-  and is followed by `(` (methods). Every other name token is a reference.
+  (`def`, `class`, `fn`, `function`, `interface`, `namespace`, ...;
+  JavaScript `const`, `let`, `var` only at module scope, TypeScript `type`
+  only before `=` or `<`, C `struct` only before a body); in C, C++, Java and
+  C# when it is followed by `(` and preceded by a type or modifier on its
+  line; in JavaScript and TypeScript when it starts a member of a class or
+  interface (after modifiers, `#`, `get`, `set`, `async`) and is followed by
+  `(` or `<`, so a multi-line signature counts and `constructor` does not;
+  in Python when it starts a line at module scope and is followed by `=` or
+  `:` (an assignment, also inside a module-level `if` or `try`); a Rust
+  `macro_rules!` name. Every other name token is a reference.
+- **Scopes:** only names in scopes that hold definitions count. In brace
+  languages a `{` after a container keyword (class, interface, enum,
+  namespace or module in JavaScript and TypeScript; `mod`, `impl`, `trait` in
+  Rust; class, struct, namespace and their kin elsewhere) opens one, and any
+  other `{` (a function body, an object literal, a callback) opens a block
+  whose names are references only, however its lines are indented. Python's
+  scopes follow the indentation of `def` and `class` lines: a definition
+  counts while only classes enclose it, so a function's local helpers are
+  not listed. The JavaScript lexer's split of `DEFAULT_ROOT` into
+  `DEFAULT` and `_ROOT` is joined again.
 - Skipped: paths through `vendor`, `node_modules`, `third_party` or
   `testdata`, `*.min.js`, files over 1 MB (lexed files over 256 KB), files
   with a NUL byte in their first 8 KB, and text averaging over 300 characters
   a line.
+
+## Precision, and why not tree-sitter
+
+Measured against each language's own parser (the TypeScript compiler API,
+CPython's `ast`, Rust's `syn`) on code on the development host: TypeScript
+and JavaScript of three applications (1251 files, 4.5 MB, 144 of them TSX), Python
+(140 files of the standard library and a small project, 1.9 MB) and Rust
+(914 files, 6.6 MB). A definition is a module-level declaration, a class,
+interface, trait or impl member, or a namespace member, never a local.
+
+| | TS/JS found | TS/JS false | Python found | Python false | Rust found | Rust false |
+|---|---|---|---|---|---|---|
+| lexers, by line shape (before) | 89.0–99.9% | 3.0–9.2% | 85.2% | 3.4% | 99.9% | 0.7% |
+| lexers with scopes (now) | 97.3–99.7% | 0.1–0.3% | 99.9% | 0.4% | 100% | 0% |
+| tree-sitter (gotreesitter v0.57) | 98.8–100% | 0–1.1% | 99.9% | 0% | 100% | 0% |
+
+The pure-Go tree-sitter runtime was the only tree-sitter route: the release
+builds with `CGO_ENABLED=0` (SQLite is `modernc.org/sqlite`), so no cgo
+binding. It parsed every file without error and took 1.4–2.7 times less CPU
+for a cold map (Rust: 5.1 s against 11.8 s), but it added 8.4 MB to the
+stripped daemon (28.1 to 36.5 MB; dropping chroma there would win about 4
+MB back, while the CLI keeps chroma for the terminal), kept 6–12 MB of
+parse tables in memory for each language once used (peak RSS 47–86 MB
+against 19–26 MB) and took 25 ms to load a grammar. For about one point of
+recall over the scoped lexers, and a speed-up only on the first map of a
+directory, that is not worth a dependency of that size and churn. The `lsp`
+tool gives exact symbols where a language server is installed.
 
 ## Ranking
 

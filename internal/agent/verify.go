@@ -1,12 +1,14 @@
 package agent
 
 import (
+	"cmp"
 	"encoding/json"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/Suren878/matrixclaw/internal/tools"
+	"github.com/Suren878/matrixclaw/internal/workspace"
 	"mvdan.cc/sh/v3/syntax"
 )
 
@@ -16,26 +18,230 @@ const bashTool = "bash"
 
 var editTools = map[string]bool{"write": true, "edit": true, "multiedit": true, "apply_patch": true}
 
-// docExtensions name files whose changes need no build or test run.
-var docExtensions = map[string]bool{".md": true, ".markdown": true, ".mdx": true, ".txt": true, ".rst": true, ".adoc": true}
-
 // observe records a finished call for the loop guard and the verification check.
 func (r *run) observe(req callRequest, result tools.Result) {
 	r.state.observeCall(req.name, req.args, result)
-	r.state.observeChange(req.name, req.args, result)
+	if len(r.task.Checks.Checks) > 0 {
+		r.state.observeDeclared(r.task.Checks, req, result)
+	} else {
+		r.state.observeChange(req.name, req.args, result)
+	}
 }
 
-// observeChange marks the run unverified when a call changed files other than
-// docs (a successful edit, or a bash command that may write files), and
-// verified when a successful foreground bash command ran a build, test, lint or
-// type check.
+// observeDeclared tracks the project's declared checks: a successful change
+// makes the checks covering its files pending (a bash command that may write
+// files, every check), and a successful foreground bash command that ran a
+// declared command clears that check.
+func (s *RunState) observeDeclared(profile workspace.Checks, req callRequest, result tools.Result) {
+	succeeded := ToolResultStatus(result) == tools.ResultStatusSuccess
+	if editTools[req.name] {
+		if !succeeded {
+			return
+		}
+		paths := changedFiles(req, result)
+		if len(paths) == 0 {
+			s.pend(profile.Names()...)
+		}
+		for _, path := range paths {
+			s.pend(profile.Covering(path)...)
+		}
+		return
+	}
+	var params tools.BashParams
+	if req.name != bashTool || json.Unmarshal(req.args, &params) != nil {
+		return
+	}
+	meta, _ := result.Metadata.(tools.BashResponseMetadata)
+	if succeeded && !params.RunInBackground && !meta.Background {
+		if ran := ranChecks(profile.Checks, params.Command, cmp.Or(meta.WorkingDirectory, req.workingDir)); len(ran) > 0 {
+			s.Pending = slices.DeleteFunc(s.Pending, func(name string) bool { return slices.Contains(ran, name) })
+			return
+		}
+	}
+	if _, writes := shellEffect(params.Command); writes {
+		s.pend(profile.Names()...)
+	}
+}
+
+// pend adds checks to the pending ones, each once.
+func (s *RunState) pend(names ...string) {
+	for _, name := range names {
+		if !slices.Contains(s.Pending, name) {
+			s.Pending = append(s.Pending, name)
+		}
+	}
+}
+
+// changedFiles are the files a successful edit call changed, symlinks
+// resolved, from its result or else its file_path; none when unknown.
+func changedFiles(req callRequest, result tools.Result) []string {
+	switch change := result.Metadata.(type) {
+	case tools.FileChange:
+		return []string{change.Path}
+	case tools.PatchChange:
+		var paths []string
+		for _, file := range change.Files {
+			paths = append(paths, file.Path)
+			if file.MovedFrom != "" {
+				paths = append(paths, file.MovedFrom)
+			}
+		}
+		return paths
+	}
+	var params struct {
+		FilePath string `json:"file_path"`
+	}
+	if json.Unmarshal(req.args, &params) != nil || params.FilePath == "" {
+		return nil
+	}
+	path := params.FilePath
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(req.workingDir, path)
+	}
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		path = filepath.Join(dir, filepath.Base(path))
+	}
+	return []string{path}
+}
+
+// ranChecks names the declared checks a command line ran: a check's command,
+// as written and from its directory, among the && chain whose success the
+// line's exit status shows.
+func ranChecks(checks []workspace.Check, line, dir string) []string {
+	steps := chainSteps(line, dir)
+	var ran []string
+	for _, check := range checks {
+		want := chainSteps(check.Command, check.Dir)
+		for i := 0; len(want) > 0 && i+len(want) <= len(steps); i++ {
+			if slices.EqualFunc(steps[i:i+len(want)], want, sameStep) {
+				ran = append(ran, check.Name)
+				break
+			}
+		}
+	}
+	return ran
+}
+
+// step is one command of a line and the directory it runs in ("" unknown).
+type step struct{ dir, text string }
+
+func sameStep(a, b step) bool {
+	return a.text == b.text && a.dir != "" && (a.dir == b.dir || realPath(a.dir) == realPath(b.dir))
+}
+
+func realPath(path string) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	return path
+}
+
+// chainSteps lists the commands whose success a line's exit status 0 shows:
+// the && chain of its last statement, each with the directory the cd commands
+// before it moved to from dir. Output redirections are left out of the text.
+func chainSteps(line, dir string) []step {
+	file, err := syntax.NewParser().Parse(strings.NewReader(line), "")
+	if err != nil || len(file.Stmts) == 0 {
+		return nil
+	}
+	var steps []step
+	for i, stmt := range file.Stmts {
+		if stmt.Background || stmt.Coprocess {
+			if i == len(file.Stmts)-1 {
+				return nil
+			}
+			continue
+		}
+		for _, leaf := range andChain(stmt) {
+			if target, ok := cdTarget(leaf); ok {
+				dir = changeDir(dir, target)
+			} else if i == len(file.Stmts)-1 {
+				steps = append(steps, step{dir: dir, text: stmtText(leaf)})
+			}
+		}
+	}
+	return steps
+}
+
+// andChain splits a statement into the commands of its && chain.
+func andChain(stmt *syntax.Stmt) []*syntax.Stmt {
+	binary, ok := stmt.Cmd.(*syntax.BinaryCmd)
+	if !ok || binary.Op != syntax.AndStmt || stmt.Negated || len(stmt.Redirs) > 0 {
+		return []*syntax.Stmt{stmt}
+	}
+	return append(andChain(binary.X), andChain(binary.Y)...)
+}
+
+// cdTarget is the directory a cd command moves to; "" when it cannot be read.
+func cdTarget(stmt *syntax.Stmt) (string, bool) {
+	call, ok := stmt.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Assigns) > 0 || len(call.Args) == 0 || call.Args[0].Lit() != "cd" {
+		return "", false
+	}
+	if len(call.Args) != 2 || !plainWord(call.Args[1]) {
+		return "", true
+	}
+	return wordText(call.Args[1]), true
+}
+
+// plainWord reports whether a word is literal text, quoted or not.
+func plainWord(word *syntax.Word) bool {
+	for _, part := range word.Parts {
+		switch part := part.(type) {
+		case *syntax.Lit, *syntax.SglQuoted:
+		case *syntax.DblQuoted:
+			for _, inner := range part.Parts {
+				if _, ok := inner.(*syntax.Lit); !ok {
+					return false
+				}
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// changeDir is where cd target moves from dir; "" when unknown.
+func changeDir(dir, target string) string {
+	switch {
+	case dir == "" || target == "" || strings.HasPrefix(target, "-") || strings.HasPrefix(target, "~"):
+		return ""
+	case filepath.IsAbs(target):
+		return filepath.Clean(target)
+	}
+	return filepath.Join(dir, target)
+}
+
+// stmtText prints a command the same way however it was spaced or commented,
+// without its output redirections.
+func stmtText(stmt *syntax.Stmt) string {
+	bare := *stmt
+	bare.Redirs = slices.DeleteFunc(slices.Clone(stmt.Redirs), func(redirect *syntax.Redirect) bool {
+		switch redirect.Op {
+		case syntax.RdrOut, syntax.AppOut, syntax.RdrClob, syntax.RdrAll, syntax.AppAll, syntax.DplOut:
+			return true
+		}
+		return false
+	})
+	var text strings.Builder
+	if syntax.NewPrinter().Print(&text, &bare) != nil {
+		return ""
+	}
+	return strings.TrimSpace(text.String())
+}
+
+// observeChange is the check without a project profile: it marks the run
+// unverified when a call changed files other than docs (a successful edit, or
+// a bash command that may write files), and verified when a successful
+// foreground bash command ran a build, test, lint or type check.
 func (s *RunState) observeChange(name string, args []byte, result tools.Result) {
 	succeeded := ToolResultStatus(result) == tools.ResultStatusSuccess
 	if editTools[name] {
 		var params struct {
 			FilePath string `json:"file_path"`
 		}
-		if succeeded && (json.Unmarshal(args, &params) != nil || !docExtensions[strings.ToLower(filepath.Ext(params.FilePath))]) {
+		if succeeded && (json.Unmarshal(args, &params) != nil || !workspace.IsDoc(params.FilePath)) {
 			s.Unverified = true
 		}
 		return
@@ -108,7 +314,7 @@ func redirectWrites(redirect *syntax.Redirect) bool {
 		return false
 	}
 	target := wordText(redirect.Word)
-	return !strings.HasPrefix(target, "/dev/") && !strings.HasPrefix(target, "/tmp/") && !docExtensions[strings.ToLower(filepath.Ext(target))]
+	return !strings.HasPrefix(target, "/dev/") && !strings.HasPrefix(target, "/tmp/") && !workspace.IsDoc(target)
 }
 
 // commandWords drops what runs a command without being it: wrappers such as

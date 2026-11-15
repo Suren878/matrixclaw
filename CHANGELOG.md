@@ -13,6 +13,22 @@
   (`/v1/commands`, `/v1/toolview`). No Node or build step: the client is
   embedded in the binary. Turn it off with `daemon.web.enabled: false`; reach
   it remotely through an SSH tunnel or a TLS proxy. See [Web client](docs/WEB.md).
+- **Project checks.** A project declares its build, test, lint and other
+  check commands in `.matrixclaw/checks.json`, each with its directory,
+  timeout and the files it covers. The agent is told them instead of guessing,
+  and a run that changed files is held back once with the exact commands of
+  the checks covering them until it ran them; a docs-only change asks for
+  nothing. The daemon never runs them itself: they run as the agent's own
+  commands, with the session's approvals and sandbox. `/checks` asks the
+  agent to propose the file, written only after you confirm. See
+  [Project checks](docs/CHECKS.md).
+- **Sharper repository map beyond Go.** `repo_map` now reads TypeScript,
+  JavaScript, Python, Rust and the other lexed languages by scope: calls in
+  test callbacks and function bodies are no longer listed as definitions,
+  class and interface methods with multi-line signatures or `#private` names
+  are, a function's local helpers are left out, and Python module constants
+  and Rust `macro_rules!` count. False definitions fell from up to 9% to
+  under 1% on real TypeScript code. See [Repository map](docs/REPO_MAP.md).
 - **Agent evals.** `matrixclaw eval run SUITE` measures the native agent on
   real tasks with a chosen provider and model: each task's fixture is copied
   to a scratch git repository, the prompt runs in a `full_auto` session of an

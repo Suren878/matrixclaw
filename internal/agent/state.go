@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/Suren878/matrixclaw/internal/tools"
@@ -43,9 +44,12 @@ type RunState struct {
 	LearnedLimit  int   `json:"learned_limit,omitempty"`
 	TodoNudged    bool  `json:"todo_nudged,omitempty"`
 	// Unverified is set while files changed since the run's last successful
-	// build, test or lint command; VerifyNudged once the model was asked to check.
-	Unverified   bool `json:"unverified,omitempty"`
-	VerifyNudged bool `json:"verify_nudged,omitempty"`
+	// build, test or lint command; Pending names, with a project check profile,
+	// the declared checks not run since files they cover changed. VerifyNudged
+	// is set once the model was asked to check.
+	Unverified   bool     `json:"unverified,omitempty"`
+	Pending      []string `json:"pending_checks,omitempty"`
+	VerifyNudged bool     `json:"verify_nudged,omitempty"`
 	// StopHooks counts the replies Stop hooks held back.
 	StopHooks int `json:"stop_hooks,omitempty"`
 	// GoalHolds counts the replies a failed goal check held back.
@@ -54,6 +58,11 @@ type RunState struct {
 	Await *tools.Await `json:"await,omitempty"`
 	// Fallbacks is how many of the task's fallbacks the run moved on to.
 	Fallbacks int `json:"fallbacks,omitempty"`
+}
+
+// IsZero reports whether the state holds nothing: a run that has not started.
+func (s RunState) IsZero() bool {
+	return reflect.ValueOf(s).IsZero()
 }
 
 // Carried is what the session's next run starts from: what the requests elide

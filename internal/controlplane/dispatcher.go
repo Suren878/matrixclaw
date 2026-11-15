@@ -106,6 +106,8 @@ func (d *Dispatcher) run(ctx context.Context, r Route) (Result, error) {
 		return d.handleTodo(ctx, r)
 	case CommandHooks:
 		return d.handleHooks(ctx, r)
+	case CommandChecks:
+		return d.handleChecks(ctx, r)
 	case CommandMemory:
 		return d.handleMemory(ctx, r)
 	case CommandSearch:

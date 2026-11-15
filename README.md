@@ -55,6 +55,9 @@ up again later without losing anything.
 - **Hooks.** Claude Code-compatible hooks (PreToolUse, PostToolUse, Stop,
   SessionStart, ...) from setup.json or a trusted project's
   `.matrixclaw/hooks.json`. See [Hooks](docs/HOOKS.md).
+- **Project checks.** `.matrixclaw/checks.json` declares a project's build,
+  test and lint commands and the files each covers; the agent runs exactly
+  those after changes they cover. See [Project checks](docs/CHECKS.md).
 - **Shell sandbox.** In `full_auto`, commands may write only the working
   directory, its `.git`, temporary directories and package caches (bubblewrap,
   Landlock or sandbox-exec). See [Shell sandbox](docs/SANDBOX.md).

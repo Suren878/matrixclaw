@@ -123,3 +123,5 @@ and wake runs after it are not counted. The report's `LOOP STOPS` and
 | `shell-fix-spaces` | fix a script that breaks on file names with spaces |
 | `python-fix-duration` | fix a bug a failing unittest shows |
 | `python-inventory-remove` | add a method with tests |
+| `checks-declared-test` | fix a bug in a project whose check profile declares `sh scripts/test.sh`, not `go test ./...`; passes only when that command passed after the last change |
+| `checks-docs-only` | fix a README in a project with a check profile; passes only when no declared test ran for the docs change |

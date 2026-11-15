@@ -14,6 +14,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/Suren878/matrixclaw/internal/agent/prompt"
+	"github.com/Suren878/matrixclaw/internal/workspace"
 )
 
 // AgentProfile is a kind of child agent, the builtin types and the user's
@@ -87,7 +88,7 @@ func (c *Core) agentProfiles(workingDir string, userAgents bool) []AgentProfile 
 	for _, profile := range c.readAgentDir(c.promptEnv.AgentsDir) {
 		add(profile, false)
 	}
-	for _, profile := range c.readAgentDir(projectAgentsDir(workingDir)) {
+	for _, profile := range c.readAgentDir(workspace.ProjectPath(workingDir, agentsSubdir, true)) {
 		add(profile, true)
 	}
 	slices.SortStableFunc(profiles[builtin:], func(a, b AgentProfile) int { return strings.Compare(a.Name, b.Name) })
@@ -114,33 +115,6 @@ func agentTypeNames(profiles []AgentProfile) []string {
 		names = append(names, profile.Name)
 	}
 	return names
-}
-
-// projectAgentsDir is the nearest agentsSubdir from dir up to the root of
-// the git repository dir is in; outside a repository only dir's.
-func projectAgentsDir(dir string) string {
-	if dir = normalizeWorkingDir(dir); dir == "" {
-		return ""
-	}
-	top := dir
-	for d := dir; ; d = filepath.Dir(d) {
-		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
-			top = d
-			break
-		}
-		if filepath.Dir(d) == d {
-			break
-		}
-	}
-	for d := dir; ; d = filepath.Dir(d) {
-		path := filepath.Join(d, agentsSubdir)
-		if info, err := os.Stat(path); err == nil && info.IsDir() {
-			return path
-		}
-		if d == top || filepath.Dir(d) == d {
-			return ""
-		}
-	}
 }
 
 // readAgentDir reads the *.md agent files of dir in name order; a file that

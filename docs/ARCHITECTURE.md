@@ -45,6 +45,7 @@ flowchart LR
 | `internal/tools` | tool contract and the built-in file, shell and task tools |
 | `internal/checkpoint` | file checkpoints: shadow git snapshots of working directories, diff, restore (see [CHECKPOINTS.md](CHECKPOINTS.md)) |
 | `internal/permission` | permission rules, subjects, bash parsing, mode presets |
+| `internal/workspace` | what a run learns about its working directory: git state, platform, instruction files, the project check profile ([CHECKS.md](CHECKS.md)) |
 | `internal/glob` | the one glob matcher (`**`, classes, braces) and `.gitignore` rules, for path rules and the search tools |
 | `internal/repomap` | ranked map of a code base's definitions (Go parser, chroma lexers, PageRank) for the `repo_map` tool (see [REPO_MAP.md](REPO_MAP.md)) |
 | `internal/shelltask` | background shell processes and their output files |
@@ -320,9 +321,14 @@ the phase, so a parked or restarted run keeps it. How a step can go wrong:
   over the last 6 calls stop the run.
 - **Completion checks:** a reply without tools is held back once while the
   run's todo list has open items, and once when the run changed files (edit
-  tools, or a bash command that writes files) after its last successful
-  build, test, lint or type-check command; only while budget remains and the
-  run has bash. Then a session goal's failing check command holds it back
+  tools, or a bash command that writes files) without checking them since;
+  only while budget remains and the run has bash. With a project check
+  profile (`Task.Checks`, `.matrixclaw/checks.json`) a change makes the
+  declared checks covering its files pending (`RunState.Pending`), only a
+  successful run of a declared command clears one, and the note names the
+  pending commands; without one, any successful command that looks like a
+  build, test, lint or type check counts ([CHECKS.md](CHECKS.md)). The engine
+  never runs a declared command itself. Then a session goal's failing check command holds it back
   with the exit code and output tail, at most 5 times a run
   (`RunState.GoalHolds`; [GOALS.md](GOALS.md)). Then the Stop hooks
   (SubagentStop in a child run) may hold it back with a reason, at most 5
@@ -368,7 +374,10 @@ changes), so the cached prefix survives between runs.
   `AGENTS.md`/`CLAUDE.md` in each directory plus `.matrixclaw/instructions.md`.
   The top is the home directory when the working directory lies under it,
   else the git root, else the working directory. 32 KiB in total; later files
-  are cut or left out with a note.
+  are cut or left out with a note. After them, runs with bash get the
+  project's check profile (`.matrixclaw/checks.json`, read once a run for the
+  prompt and the completion check alike): each declared command with its
+  directory, timeout and the files it covers ([CHECKS.md](CHECKS.md)).
 - Top-level runs get the memory index: one line per entry within 8 KiB,
   the project's entries first, then the most recently used or changed,
   listed in a fixed order so it changes only when the entries do; the model

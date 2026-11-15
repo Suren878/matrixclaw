@@ -99,7 +99,7 @@ func (c *Core) nativeSystemPrompt(ctx context.Context, turn nativeTurn, assistan
 		sections = append(sections, prompt.LanguageGuidance())
 	}
 	if facts.coding {
-		sections = append(sections, prompt.Environment(turn.WorkingDir, facts.gitRoot, workspace.Platform()), prompt.ProjectInstructions(facts.instructions))
+		sections = append(sections, prompt.Environment(turn.WorkingDir, facts.gitRoot, workspace.Platform()), prompt.ProjectInstructions(facts.instructions), prompt.ProjectChecks(turn.Checks, tools))
 	}
 	if tools.Has("web_fetch") {
 		sections = append(sections, prompt.WebGuidance(tools))

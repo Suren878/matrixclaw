@@ -14,6 +14,7 @@ import (
 	"github.com/Suren878/matrixclaw/internal/providers"
 	"github.com/Suren878/matrixclaw/internal/tools"
 	"github.com/Suren878/matrixclaw/internal/transcript"
+	"github.com/Suren878/matrixclaw/internal/workspace"
 )
 
 type CompactSessionResult struct {
@@ -183,6 +184,7 @@ func (c *Core) sessionTurn(ctx context.Context, session Session, runtime agent.M
 		Plan:         NormalizePermissionMode(string(session.PermissionMode)) == PermissionModePlan,
 		PatchEdits:   tools.PrefersApplyPatch(session.ModelID),
 		WindowTokens: c.sessionContextWindowTokens(session),
+		Checks:       workspace.ReadChecks(session.WorkingDir),
 	}, err
 }
 
