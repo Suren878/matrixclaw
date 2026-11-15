@@ -63,9 +63,9 @@ var builtinPrices = []builtinPrice{
 	{provider: "openai", models: []string{"gpt-4o-mini"}, price: flat(rates(0.15, 0.075, 0.15, 0.6))},
 
 	// platform.claude.com/docs/en/about-claude/pricing, 5-minute cache writes
-	{provider: "anthropic", models: []string{"claude-fable-5-2"}, price: flat(rates(8, 0.2, 10, 40))},
-	{provider: "anthropic", models: []string{"claude-fable-5-1"}, price: flat(rates(10, 0.25, 12.5, 50))},
-	{provider: "anthropic", models: []string{"claude-fable-5"}, price: flat(rates(10, 1, 12.5, 50))},
+	{provider: "anthropic", models: []string{"claude-fable-5-2", "claude-mythos-5-2"}, price: flat(rates(8, 0.2, 10, 40))},
+	{provider: "anthropic", models: []string{"claude-fable-5-1", "claude-mythos-5-1"}, price: flat(rates(10, 0.25, 12.5, 50))},
+	{provider: "anthropic", models: []string{"claude-fable-5", "claude-mythos-5"}, price: flat(rates(10, 1, 12.5, 50))},
 	{provider: "anthropic", models: []string{"claude-opus-5-5"}, price: flat(rates(4, 0.2, 5, 20))},
 	{provider: "anthropic", models: []string{"claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6", "claude-opus-4-5"}, price: flat(rates(5, 0.5, 6.25, 25))},
 	{provider: "anthropic", models: []string{"claude-opus-4-1", "claude-opus-4"}, price: flat(rates(15, 1.5, 18.75, 75))},

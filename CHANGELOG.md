@@ -16,7 +16,9 @@
   models: adaptive thinking with that effort on Claude 4.6 and later (xhigh
   from 4.7), a thinking budget on Claude 3.7 to 4.5. Thinking text comes back
   summarized. An Anthropic-compatible server that rejects the thinking fields
-  is sent requests without them.
+  is sent requests without them. A new Anthropic provider defaults to
+  Claude Sonnet 5.5 (`claude-sonnet-5-5`), and the Claude 5 family, Opus 4.8
+  and Fable count with their 1M-token window before the model list is read.
 - **Fallback models.** When the session's model keeps failing (expired key,
   quota, an overloaded or unreachable provider), the run continues on the
   next model of `fallback_models` instead of stopping. The switch is shown as

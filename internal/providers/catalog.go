@@ -10,7 +10,7 @@ const (
 
 	DefaultOpenAICompatModel = "gpt-5.4-mini"
 	DefaultOpenAICodexModel  = "gpt-5.4"
-	DefaultAnthropicModel    = "claude-sonnet-4-5"
+	DefaultAnthropicModel    = "claude-sonnet-5-5"
 	DefaultGeminiModel       = "gemini-2.5-flash"
 	DefaultReasoningEffort   = "medium"
 )
