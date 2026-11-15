@@ -232,9 +232,11 @@ type Tools struct {
 	Keys       map[string]string
 	Delegated  map[string]bool
 	Recoveries map[string]agent.Recovery
-	Inbox      *Inbox
-	Calls      []tools.Call
-	OnExecute  func(ctx context.Context, name string, call tools.Call) error
+	// Deferred tools are listed by name until a result loads them.
+	Deferred  map[string]bool
+	Inbox     *Inbox
+	Calls     []tools.Call
+	OnExecute func(ctx context.Context, name string, call tools.Call) error
 	// SpecReads counts tool listings.
 	SpecReads int
 	mu        sync.Mutex
@@ -255,7 +257,7 @@ func (t *Tools) Specs(context.Context) []tools.Spec {
 	sort.Strings(names)
 	specs := make([]tools.Spec, 0, len(names))
 	for _, name := range names {
-		specs = append(specs, tools.Spec{ID: name, Description: name})
+		specs = append(specs, tools.Spec{ID: name, Description: name, Deferred: t.Deferred[name]})
 	}
 	return specs
 }

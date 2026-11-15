@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -176,5 +177,44 @@ func TestManualCompactFallsBackWhenTheModelFails(t *testing.T) {
 
 	if err != nil || boundary.Compaction == nil || boundary.Compaction.Summary != "SUMMARY" {
 		t.Fatalf("boundary = %+v, err = %v", boundary, err)
+	}
+}
+
+func TestAFallbackWithoutImageInputIsToldOfTheToolsImage(t *testing.T) {
+	f := agenttest.NewFixture()
+	f.Tools.Funcs["screenshot"] = func(tools.Call) tools.Result {
+		return tools.Result{Content: "Taken.", Images: []transcript.ImagePart{{MIMEType: "image/png", DataBase64: "cG5n"}}}
+	}
+	primary := visionModel{agenttest.NewScriptedModel(calls(call("c1", "screenshot")), failing(expiredKey))}
+	fallback := agenttest.NewScriptedModel(text("Done."))
+
+	runTask(t, f, fallbackTask(f, primary, fallback))
+
+	result, ok := toolResultOf(fallback.Requests()[0], "c1")
+	if !ok || len(result.Images) != 0 || !strings.Contains(result.Content, "does not support image input") {
+		t.Fatalf("tool result sent to the fallback = %+v", result)
+	}
+}
+
+func TestToolsLoadedEarlierReachAFallbackThatTakesTools(t *testing.T) {
+	f := agenttest.NewFixture()
+	f.Tools.Funcs["mcp_docs_search"] = func(tools.Call) tools.Result { return tools.Result{Content: "found"} }
+	f.Tools.Funcs["tool_search"] = func(tools.Call) tools.Result { return tools.Result{Content: "Loaded."} }
+	f.Tools.Deferred = map[string]bool{"mcp_docs_search": true}
+	f.WithHistory(
+		transcript.Message{ID: "load_call", SessionID: agenttest.SessionID, RunID: "run_0", Role: transcript.MessageRoleAssistant, Parts: []transcript.MessagePart{{Kind: transcript.MessagePartKindToolCall, ToolCall: &transcript.ToolCallPart{ID: "load", Name: "tool_search", Input: `{"names":["mcp_docs_search"]}`, Finished: true}}}},
+		transcript.Message{ID: "load_result", SessionID: agenttest.SessionID, RunID: "run_0", Role: transcript.MessageRoleTool, Parts: []transcript.MessagePart{{Kind: transcript.MessagePartKindToolResult, ToolResult: &transcript.ToolResultPart{ToolCallID: "load", Name: "tool_search", Content: "Loaded.", Load: []string{"mcp_docs_search"}}}}},
+	)
+	primary := toollessModel{agenttest.NewScriptedModel(failing(expiredKey))}
+	fallback := agenttest.NewScriptedModel(text("Done."))
+
+	runTask(t, f, fallbackTask(f, primary, fallback))
+
+	var names []string
+	for _, tool := range fallback.Requests()[0].Tools {
+		names = append(names, tool.Name)
+	}
+	if !slices.Contains(names, "mcp_docs_search") {
+		t.Fatalf("fallback tools = %v, want the tool loaded before", names)
 	}
 }
