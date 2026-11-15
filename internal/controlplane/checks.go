@@ -36,7 +36,7 @@ func (d *Dispatcher) handleChecks(ctx context.Context, r Route) (Result, error) 
 		return textResult(unattendedRefusal), nil
 	}
 	text := checksRequest
-	if r.Value != "" {
+	if r.Is(checksRoot) && r.Value != "" {
 		text += "\nAlso: " + r.Value
 	}
 	if _, err := d.daemon.Send(ctx, core.HandleMessageInput{SessionID: sessionID, WorkingDir: d.workingDir, Text: text}); err != nil {
