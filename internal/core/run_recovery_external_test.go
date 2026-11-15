@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/externalagents"
+	"github.com/Suren878/matrixclaw/internal/store"
 	"github.com/Suren878/matrixclaw/internal/transcript"
 )
 
@@ -165,8 +167,7 @@ func TestGracefulExecutorStopRecoversExternalSessionWithoutNativeToolReplay(t *t
 	executionDone := make(chan error, 1)
 	go func() { executionDone <- app.ExecuteRun(executionCtx, run.ID) }()
 	waitRecoverySignal(t, interruptedRuntime.started, "external generation start")
-	// Let Core consume both buffered deltas before stopping its executor.
-	time.Sleep(20 * time.Millisecond)
+	waitForPartialReply(t, sqliteStore, session.ID, "external partial before restart")
 	cancelExecution()
 	if err := waitRecoveryError(t, executionDone, "external executor shutdown"); err != nil {
 		t.Fatalf("external ExecuteRun after shutdown: %v", err)
@@ -187,4 +188,19 @@ func TestGracefulExecutorStopRecoversExternalSessionWithoutNativeToolReplay(t *t
 	if !strings.Contains(recoveredRuntime.receivedInput(), "Continue the existing task") {
 		t.Fatalf("external runtime did not receive a continuation prompt: %q", recoveredRuntime.receivedInput())
 	}
+}
+
+// waitForPartialReply waits until the session's transcript holds text, as a
+// reply that streamed it.
+func waitForPartialReply(t *testing.T, sqliteStore *store.SQLiteStore, sessionID, text string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		messages, err := sqliteStore.ListMessages(context.Background(), sessionID, 0)
+		if err == nil && slices.ContainsFunc(messages, func(message transcript.Message) bool { return strings.Contains(message.Content, text) }) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("no reply streamed %q", text)
 }

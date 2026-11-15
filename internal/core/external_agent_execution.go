@@ -62,9 +62,20 @@ func (c *Core) externalRuntime(agentID string) (externalagents.RuntimeAgent, err
 
 func (c *Core) executeExternalAgentRun(ctx context.Context, runCtx context.Context, claimed claimedRun, runtime externalagents.RuntimeAgent, attachment externalagents.SessionAttachment, externalSession externalagents.ExternalSession) error {
 	run := claimed.Run
+	var assistant transcript.Message
+	assistantSaved := false
+	// fail ends the run with err, unless the run was stopped meanwhile: then
+	// err is the stop's doing (a write canceled at shutdown) and the run is
+	// left for recovery as any stop leaves it.
+	fail := func(err error) error {
+		if runCtx.Err() != nil {
+			return c.finishExternalRunAfterContextStopped(run, &assistant, assistantSaved, runtime, externalSession)
+		}
+		return c.failRun(ctx, run, err)
+	}
 	userMessage, err := c.findRunUserMessage(ctx, run)
 	if err != nil {
-		return c.failRun(ctx, run, err)
+		return fail(err)
 	}
 	attachments, attachmentNotes := c.externalAttachmentFiles(userMessage)
 	inputText := userMessage.Content + attachmentNotes
@@ -75,7 +86,7 @@ func (c *Core) executeExternalAgentRun(ctx context.Context, runCtx context.Conte
 			err = c.sealExternalReply(ctx, run.ID, messages)
 		}
 		if err != nil {
-			return c.failRun(ctx, run, err)
+			return fail(err)
 		}
 		inputText = runRecoveryNotice + "\n\nContinue the existing task from where it stopped. Inspect the workspace before making further changes. Original task for reference:\n" + userMessage.Content + attachmentNotes
 	}
@@ -85,13 +96,9 @@ func (c *Core) executeExternalAgentRun(ctx context.Context, runCtx context.Conte
 	}
 	events, err := runtime.Send(runCtx, externalSession, externalagents.Input{Text: inputText, Attachments: attachments})
 	if err != nil {
-		if runCtx.Err() != nil {
-			return c.finishExternalRunAfterContextStopped(run, nil, false, runtime, externalSession)
-		}
-		return c.failRun(ctx, run, err)
+		return fail(err)
 	}
-
-	assistant := transcript.Message{
+	assistant = transcript.Message{
 		ID:        c.newID("msg"),
 		SessionID: run.SessionID,
 		RunID:     run.ID,
@@ -99,7 +106,6 @@ func (c *Core) executeExternalAgentRun(ctx context.Context, runCtx context.Conte
 		Model:     attachment.Model,
 		Provider:  attachment.AgentID,
 	}
-	assistantSaved := false
 	progressDirty := false
 	lastProgressFlush := time.Time{}
 	flushProgress := func(force bool) error {
@@ -126,10 +132,10 @@ func (c *Core) executeExternalAgentRun(ctx context.Context, runCtx context.Conte
 			return c.finishExternalRunAfterContextStopped(run, &assistant, assistantSaved, runtime, externalSession)
 		case <-ticker.C:
 			if err := flushProgress(false); err != nil {
-				return c.failRun(ctx, run, err)
+				return fail(err)
 			}
 			if err := c.touchExternalRunActivity(ctx, &run, c.now().UTC()); err != nil {
-				return c.failRun(ctx, run, err)
+				return fail(err)
 			}
 			continue
 		case event, ok := <-events:
@@ -147,14 +153,14 @@ func (c *Core) executeExternalAgentRun(ctx context.Context, runCtx context.Conte
 			switch event.Kind {
 			case externalagents.EventTurnStarted:
 				if err := c.updateExternalAgentSessionFromEvent(ctx, &attachment, &externalSession, event); err != nil {
-					return c.failRun(ctx, run, err)
+					return fail(err)
 				}
 				if err := c.touchExternalRunActivity(ctx, &run, event.At); err != nil {
-					return c.failRun(ctx, run, err)
+					return fail(err)
 				}
 			case externalagents.EventHeartbeat:
 				if err := c.touchExternalRunActivity(ctx, &run, event.At); err != nil {
-					return c.failRun(ctx, run, err)
+					return fail(err)
 				}
 			case externalagents.EventTurnCompleted:
 				return c.completeExternalAgentRun(ctx, &run, &assistant, assistantSaved)
@@ -167,7 +173,7 @@ func (c *Core) executeExternalAgentRun(ctx context.Context, runCtx context.Conte
 			}
 			if progressDirty && !assistantSaved {
 				if err := flushProgress(true); err != nil {
-					return c.failRun(ctx, run, err)
+					return fail(err)
 				}
 			}
 		}
