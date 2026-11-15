@@ -11,6 +11,13 @@
   commands, with the session's approvals and sandbox. `/checks` asks the
   agent to propose the file, written only after you confirm. See
   [Project checks](docs/CHECKS.md).
+- **Sharper repository map beyond Go.** `repo_map` now reads TypeScript,
+  JavaScript, Python, Rust and the other lexed languages by scope: calls in
+  test callbacks and function bodies are no longer listed as definitions,
+  class and interface methods with multi-line signatures or `#private` names
+  are, a function's local helpers are left out, and Python module constants
+  and Rust `macro_rules!` count. False definitions fell from up to 9% to
+  under 1% on real TypeScript code. See [Repository map](docs/REPO_MAP.md).
 - **Agent evals.** `matrixclaw eval run SUITE` measures the native agent on
   real tasks with a chosen provider and model: each task's fixture is copied
   to a scratch git repository, the prompt runs in a `full_auto` session of an
