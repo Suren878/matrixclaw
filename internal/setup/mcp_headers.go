@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/http/httpguts"
@@ -48,6 +49,21 @@ func mergeMCPHeaders(current, update map[string]string) map[string]string {
 		}
 	}
 	return normalizeMCPHeaders(out)
+}
+
+// problems are what is wrong with the MCP settings: the tool search share
+// out of 0 to 100, or a server's headers and token variable.
+func (m MCPConfig) problems() []error {
+	var problems []error
+	if m.ToolSearchPercent < 0 || m.ToolSearchPercent > 100 {
+		problems = append(problems, fmt.Errorf("modules.mcp.tool_search_percent is %d, want 0 to 100", m.ToolSearchPercent))
+	}
+	for i, server := range m.Servers {
+		if err := validateMCPServerAuth("modules.mcp.servers["+strconv.Itoa(i)+"]", server); err != nil {
+			problems = append(problems, err)
+		}
+	}
+	return problems
 }
 
 // validateMCPServerAuth checks the headers and bearer token variable of a

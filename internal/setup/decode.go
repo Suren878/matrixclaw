@@ -137,15 +137,9 @@ func checkStoredValues(cfg Config) error {
 	check("modules.browser.provider_config.runtime_mode", modules.Browser.ProviderConfig.RuntimeMode, runtimeModes...)
 	check("modules.web_search.provider", modules.WebSearch.Provider, WebSearchProviderDDG, WebSearchProviderTavily, WebSearchProviderSerper, WebSearchProviderSearXNG)
 	for i, server := range modules.MCP.Servers {
-		key := "modules.mcp.servers[" + strconv.Itoa(i) + "]"
-		check(key+".transport", server.Transport, "stdio", "http")
-		if err := validateMCPServerAuth(key, server); err != nil {
-			problems = append(problems, err)
-		}
+		check("modules.mcp.servers["+strconv.Itoa(i)+"].transport", server.Transport, "stdio", "http")
 	}
-	if percent := modules.MCP.ToolSearchPercent; percent < 0 || percent > 100 {
-		problems = append(problems, fmt.Errorf("modules.mcp.tool_search_percent is %d, want 0 to 100", percent))
-	}
+	problems = append(problems, modules.MCP.problems()...)
 	if review := modules.Skills.Review; review.MinToolSteps < 0 || review.IntervalHours < 0 {
 		problems = append(problems, errors.New("modules.skills.review: min_tool_steps and interval_hours must not be negative"))
 	}
