@@ -107,6 +107,9 @@ func (c *Core) nativeSystemPrompt(ctx context.Context, turn nativeTurn, assistan
 	if tools.Has(agentToolName) {
 		sections = append(sections, c.subagentsPrompt(ctx, facts.coding, turn.WorkingDir))
 	}
+	if tools.Has("list_mcp_resources") {
+		sections = append(sections, prompt.MCPResourcesGuidance())
+	}
 	if tools.Has("text_to_speech") {
 		sections = append(sections, prompt.VoiceOutputGuidance())
 	}

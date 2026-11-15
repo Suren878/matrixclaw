@@ -20,6 +20,7 @@ import (
 	"github.com/Suren878/matrixclaw/internal/core"
 	"github.com/Suren878/matrixclaw/internal/externalagents"
 	"github.com/Suren878/matrixclaw/internal/ids"
+	"github.com/Suren878/matrixclaw/internal/providers"
 	"github.com/Suren878/matrixclaw/internal/textutil"
 	"github.com/Suren878/matrixclaw/internal/tools"
 )
@@ -123,7 +124,7 @@ func (t *generateTool) Execute(ctx context.Context, call tools.Call) (tools.Resu
 	if !strings.HasPrefix(mimeType, "image/") {
 		return tools.Result{Content: "Image generation failed: the provider returned " + mimeType + ", not an image", Status: tools.ResultStatusError}, nil
 	}
-	path := "images/" + time.Now().UTC().Format("20060102-150405") + "-" + ids.New("img") + extension(mimeType)
+	path := "images/" + time.Now().UTC().Format("20060102-150405") + "-" + ids.New("img") + providers.ImageExtension(mimeType)
 	entry, err := t.module.store.SaveTemporary(path, data, textutil.Clip(input.Prompt, 120, "…"), []string{"generated", "image"}, mimeType)
 	if err != nil {
 		return tools.Result{}, fmt.Errorf("save generated image: %w", err)
@@ -366,17 +367,4 @@ func download(ctx context.Context, url string) ([]byte, error) {
 		return nil, fmt.Errorf("image is larger than %d bytes", maxImageBytes)
 	}
 	return data, nil
-}
-
-func extension(mimeType string) string {
-	switch mimeType {
-	case "image/jpeg":
-		return ".jpg"
-	case "image/webp":
-		return ".webp"
-	case "image/gif":
-		return ".gif"
-	default:
-		return ".png"
-	}
 }

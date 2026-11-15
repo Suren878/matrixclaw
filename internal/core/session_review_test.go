@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -313,4 +314,30 @@ func promptMemory(t *testing.T, memories *memory.Service, workingDir string) str
 		t.Fatal(err)
 	}
 	return index.Text
+}
+
+func TestSessionReviewSkipsAMemoryHeldPastTheFirstTwentyAndDescribesANewOne(t *testing.T) {
+	t.Parallel()
+	h := newReviewHarness(t, setup.SkillsConfig{})
+	h.reply = `{"memories":[{"scope":"user","content":"The user wants  commit messages in English."},{"scope":"project","description":"how tests run","content":"Tests run with make check."}]}`
+	ctx := context.Background()
+	memories := memory.New(h.db, nil)
+	if _, err := memories.Create(ctx, memory.Entry{Scope: memory.ScopeUser, Content: "The user wants commit messages in English."}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 25 {
+		if _, err := memories.Create(ctx, memory.Entry{Scope: memory.ScopeUser, Content: fmt.Sprintf("Unrelated fact number %d.", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	session := h.session("s", nil)
+	start := runRecoveryTestTime()
+	run := h.run(session, "r1", core.RunStatusAccepted, start, 10)
+
+	h.end(h.core(start.Add(time.Minute)), run)
+
+	pending, err := memories.List(ctx, memory.Filter{Pending: true})
+	if err != nil || len(pending) != 1 || pending[0].Content != "Tests run with make check." || pending[0].Description != "how tests run" || pending[0].WorkingDir != session.WorkingDir {
+		t.Fatalf("pending memory = %+v err = %v", pending, err)
+	}
 }

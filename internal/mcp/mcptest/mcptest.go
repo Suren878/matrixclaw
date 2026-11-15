@@ -3,14 +3,17 @@
 package mcptest
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -63,6 +66,7 @@ type AuthServer struct {
 	mu       sync.Mutex
 	clients  map[string]string // client id -> redirect URI
 	codes    map[string]string // code -> code challenge
+	scopes   map[string]string // code, then access token -> scope granted
 	access   map[string]bool
 	refresh  map[string]bool
 	issued   int
@@ -75,10 +79,13 @@ type AuthServer struct {
 	// Hint makes the MCP server name its metadata URL in its challenge and
 	// serve it only there.
 	Hint bool
+	// CallScope, when set, is the scope a tool call needs; a token without it
+	// is refused with 403 insufficient_scope.
+	CallScope string
 }
 
 func NewAuthServer(t *testing.T) *AuthServer {
-	a := &AuthServer{t: t, clients: map[string]string{}, codes: map[string]string{}, access: map[string]bool{}, refresh: map[string]bool{}, Meta: map[string]any{}, ExpiresIn: 3600}
+	a := &AuthServer{t: t, clients: map[string]string{}, codes: map[string]string{}, scopes: map[string]string{}, access: map[string]bool{}, refresh: map[string]bool{}, Meta: map[string]any{}, ExpiresIn: 3600}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
 		doc := map[string]any{
@@ -124,6 +131,7 @@ func NewAuthServer(t *testing.T) *AuthServer {
 		code := fmt.Sprintf("code-%d", time.Now().UnixNano())
 		a.mu.Lock()
 		a.codes[code] = q.Get("code_challenge")
+		a.scopes[code] = q.Get("scope")
 		a.mu.Unlock()
 		back, _ := url.Parse(redirect)
 		values := url.Values{"code": {code}, "state": {q.Get("state")}, "iss": {a.URL}}
@@ -150,8 +158,10 @@ func NewAuthServer(t *testing.T) *AuthServer {
 			fail("invalid_client")
 			return
 		}
+		scope := ""
 		switch form.Get("grant_type") {
 		case "authorization_code":
+			scope = a.scopes[form.Get("code")]
 			challenge, ok := a.codes[form.Get("code")]
 			delete(a.codes, form.Get("code"))
 			digest := sha256.Sum256([]byte(form.Get("code_verifier")))
@@ -172,7 +182,7 @@ func NewAuthServer(t *testing.T) *AuthServer {
 		}
 		a.issued++
 		access, refresh := fmt.Sprintf("at-%d", a.issued), fmt.Sprintf("rt-%d", a.issued)
-		a.access[access], a.refresh[refresh] = true, true
+		a.access[access], a.refresh[refresh], a.scopes[access] = true, true, scope
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": access, "token_type": "Bearer", "expires_in": a.ExpiresIn, "refresh_token": refresh})
 	})
 	a.Server = httptest.NewServer(mux)
@@ -201,6 +211,20 @@ func (a *AuthServer) valid(token string) bool {
 	return a.access[token]
 }
 
+// grants reports whether token was issued with scope.
+func (a *AuthServer) grants(token, scope string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Contains(strings.Fields(a.scopes[token]), scope)
+}
+
+// toolCall reports whether r is a JSON-RPC tools/call, leaving its body to read.
+func toolCall(r *http.Request) bool {
+	body, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	return bytes.Contains(body, []byte(`"method":"tools/call"`))
+}
+
 // NewProtectedServer is an MCP server at /mcp taking only a's tokens, with
 // its protected resource metadata at the endpoint's well-known path.
 func NewProtectedServer(t *testing.T, a *AuthServer) string {
@@ -222,6 +246,11 @@ func NewProtectedServer(t *testing.T, a *AuthServer) string {
 			}
 			w.Header().Set("WWW-Authenticate", challenge)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return false
+		}
+		if a.CallScope != "" && !a.grants(token, a.CallScope) && toolCall(r) {
+			w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+a.CallScope+`"`)
+			http.Error(w, "insufficient scope", http.StatusForbidden)
 			return false
 		}
 		return true

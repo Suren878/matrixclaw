@@ -283,7 +283,8 @@ the phase, so a parked or restarted run keeps it. How a step can go wrong:
   `auth`, `quota`, `rate_limit`, `overloaded` or `transient` (never
   `context_overflow`, `permanent` or a malformed tool call), the run moves
   on to the next of `Task.Fallbacks` (setup `fallback_models`, in order,
-  without the session's own model) and the step runs again there. The failed
+  without the session's own model) and the step, or the summary, runs again
+  there; `/compact` falls back the same way. The failed
   reply is sealed, a `run_steps` row with stop reason `fallback` names the
   model left, and an engine note tells the user and the model. The new
   model's window, output limit and tool use apply; signed reasoning of other
@@ -419,8 +420,10 @@ provider and model.
   from `/models` capabilities. A 400 naming thinking first drops replayed
   thinking blocks, then the thinking fields, which that runtime then never
   sends again.
-- Tool results carry images (`tools.Result.Images`, kept inline as image
-  parts of the tool message; MCP image content is one source). Anthropic
+- Tool results carry images (`tools.Result.Images`; MCP image content is
+  one source). Core saves them to temporary storage under
+  `tool-images/<session>/` (`core.keepToolImages`) and the tool message
+  keeps image parts by path, as attached images do. Anthropic
   sends them inside the `tool_result` block, Gemini 3 as function response
   parts; other adapters (`providers.ToolImagesAfterResults`) send them in one
   user message after the step's results. A model without image input gets a

@@ -8,9 +8,9 @@ External agents (Codex, Claude Code) report no steps and cost nothing here.
 
 ## Prices
 
-A step is priced when it is recorded, at the price its model has then (the
-fallback's provider for a step on a fallback model, the compact model's for
-a summary):
+A step is priced when it is recorded, at the price its model has then, at
+the provider of the model that made it (a fallback's for a step on a
+fallback model, the compact model's for a summary it wrote):
 `run_steps.cost_usd` and `cache_savings_usd` are stored with the step, so a
 later price change, or a price set in setup.json afterwards, never rewrites
 history. A model whose price is unknown leaves both NULL: `/usage` still
@@ -28,7 +28,8 @@ A model's price is the first of:
    overrides), learned whenever the provider's models are listed and kept in
    `runtime/context-windows.json` with the other model metadata;
 3. the built-in table (`internal/providers/pricing_table.go`): Standard-tier
-   list prices of OpenAI, Anthropic (5-minute cache writes), Gemini (paid
+   list prices of OpenAI, Anthropic (5-minute cache writes, the only cache
+   the Anthropic adapter asks for), Gemini (paid
    tier), DeepSeek, xAI and Z.AI, read from their pricing pages on
    2026-11-14, with each provider's long-prompt prices, DeepSeek's peak hours
    and announced price changes from their dates. A dated snapshot
@@ -62,7 +63,8 @@ price; writes priced above input make them smaller.
 ## /usage
 
 `/usage` (TUI and Telegram, `GET /v1/sessions/{id}/usage`) covers the session
-with its subagents: cost, cache savings, tokens, by model and by day in
+with its subagents: cost, cache savings, tokens, by provider and model (a
+fallback model's steps under its own provider) and by day in
 `daemon.timezone`, and where the session and the day stand against their
 limits. `/usage days` (`GET /v1/usage?days=14`) covers every session over the
 last two weeks. The TUI header shows the session's cost so far after the

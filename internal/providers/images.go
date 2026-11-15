@@ -18,6 +18,21 @@ func IsSupportedImageMIMEType(mimeType string) bool {
 	}
 }
 
+// ImageExtension is the file extension of an image of mimeType; PNG when
+// the type is not a supported one.
+func ImageExtension(mimeType string) string {
+	switch bareMediaType(mimeType) {
+	case "image/jpeg":
+		return ".jpg"
+	case "image/webp":
+		return ".webp"
+	case "image/gif":
+		return ".gif"
+	default:
+		return ".png"
+	}
+}
+
 // MediaType is the image's MIME type without parameters. When none is given
 // it is read from the data's magic bytes, else image/jpeg.
 func (img ImageContent) MediaType() string {

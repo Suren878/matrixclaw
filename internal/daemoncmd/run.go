@@ -95,6 +95,7 @@ func Run(ctx context.Context) error {
 		Store:              sqliteStore,
 		Lifetime:           lifetime,
 		Attachments:        storageAttachmentReader{store: storageModule.Store()},
+		ToolImages:         storageModule.Store(),
 		ExternalAgents:     externalRegistry,
 		ExternalAgentStore: sqliteStore,
 		SkillsContext:      skillsModule,

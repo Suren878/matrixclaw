@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -33,8 +34,9 @@ func TestMain(m *testing.M) {
 }
 
 // scriptedModel is an OpenAI-compatible endpoint: a prompt naming hello.txt
-// gets a write call and, once a tool result is there, a reply; any other
-// prompt gets a reply that changes nothing.
+// gets a write call, one asking for a helper an agent call that names it,
+// and once a tool result is there a reply; any other prompt gets a reply
+// that changes nothing.
 func scriptedModel(t *testing.T) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -56,6 +58,9 @@ func scriptedModel(t *testing.T) *httptest.Server {
 			delta = `{"content":"Created hello.txt."}`
 		case bytes.Contains(conversation, []byte("Create hello.txt")):
 			delta = `{"tool_calls":[{"index":0,"id":"call-write","type":"function","function":{"name":"write","arguments":"{\"file_path\":\"hello.txt\",\"content\":\"hi\\n\"}"}}]}`
+			finish = "tool_calls"
+		case bytes.Contains(conversation, []byte("Hand the file to a helper")):
+			delta = `{"tool_calls":[{"index":0,"id":"call-agent","type":"function","function":{"name":"agent","arguments":"{\"description\":\"Write\",\"prompt\":\"Create hello.txt containing hi.\"}"}}]}`
 			finish = "tool_calls"
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -97,6 +102,7 @@ func TestASuiteRunsOnAnIsolatedDaemonAndReportsEachTask(t *testing.T) {
 		"grep -qx hi hello.txt && grep -q 'Created hello.txt' \"$EVAL_REPLY\"\n")
 	writeTask(t, suite, "untouched", "Is there anything to fix?",
 		"echo 'hello.txt is missing' >&2; test -f hello.txt\n")
+	writeTask(t, suite, "delegated", "Hand the file to a helper.", "grep -qx hi hello.txt\n")
 	tasks, err := evals.LoadSuite(suite, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +121,7 @@ func TestASuiteRunsOnAnIsolatedDaemonAndReportsEachTask(t *testing.T) {
 		Daemon: evals.DaemonConfig{
 			Binary:   self,
 			Dir:      t.TempDir(),
-			Provider: setup.ProviderConfig{ID: "scripted", Name: "Scripted", Type: "openai-compatible", BaseURL: model.URL + "/v1", Model: "scripted"},
+			Provider: setup.ProviderConfig{ID: "scripted", Name: "Scripted", Type: "openai-compatible", BaseURL: model.URL + "/v1", Model: "scripted", Prices: map[string]setup.PriceConfig{"*": {Input: 1, Output: 2}}},
 		},
 		Model:    "scripted",
 		Timeout:  time.Minute,
@@ -127,18 +133,22 @@ func TestASuiteRunsOnAnIsolatedDaemonAndReportsEachTask(t *testing.T) {
 	}
 
 	// Then the task the agent solved passes with its run's steps and tokens,
-	if len(result.Tasks) != 2 || result.Provider != "scripted" || result.Model != "scripted" {
+	if len(result.Tasks) != 3 || result.Provider != "scripted" || result.Model != "scripted" {
 		t.Fatalf("result = %+v", result)
 	}
 	solved := result.Tasks[0]
 	if !solved.Passed || solved.Task != "create-file" || solved.RunStatus != core.RunStatusCompleted || solved.StopReason != agent.StopDone ||
-		solved.Steps != 2 || solved.PromptTokens != 200 || solved.CacheReadTokens != 80 || solved.OutputTokens != 20 || solved.CheckExit != 0 {
+		solved.Steps != 2 || solved.PromptTokens != 200 || solved.CacheReadTokens != 80 || solved.OutputTokens != 20 || solved.CostUSD != 0.00024 || solved.CheckExit != 0 {
 		t.Fatalf("solved task = %+v", solved)
 	}
 	// the one it did not solve fails with the check's output,
-	unsolved := result.Tasks[1]
+	unsolved := result.Tasks[2]
 	if unsolved.Passed || unsolved.RunStatus != core.RunStatusCompleted || unsolved.Steps != 1 || unsolved.CheckExit != 1 || unsolved.CheckOutput != "hello.txt is missing" {
 		t.Fatalf("unsolved task = %+v", unsolved)
+	}
+	// a task that delegates counts its subagent's steps and cost too,
+	if delegated := result.Tasks[1]; !delegated.Passed || delegated.Steps != 4 || delegated.PromptTokens != 400 || math.Abs(delegated.CostUSD-0.00048) > 1e-12 {
+		t.Fatalf("delegated task = %+v", delegated)
 	}
 	if !strings.Contains(progress.String(), "pass create-file") || !strings.Contains(progress.String(), "FAIL untouched") {
 		t.Fatalf("progress = %q", progress.String())

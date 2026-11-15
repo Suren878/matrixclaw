@@ -95,8 +95,10 @@ func (c *Core) contextWindow(ctx context.Context, sessionID string) (agent.Windo
 
 // Append writes a new message; one whose ID another session's message has
 // (a provider reusing a tool call ID) fails with a clear error.
+// Message writes are not cut by the run's stop: a canceled insert might have
+// committed, and the stop could not tell whether the reply was saved.
 func (j coreJournal) Append(ctx context.Context, message transcript.Message) (int64, error) {
-	seq, err := j.c.store.AppendMessage(ctx, message)
+	seq, err := j.c.store.AppendMessage(context.WithoutCancel(ctx), message)
 	if err == nil {
 		return seq, nil
 	}
@@ -107,7 +109,7 @@ func (j coreJournal) Append(ctx context.Context, message transcript.Message) (in
 }
 
 func (j coreJournal) BeginStreaming(ctx context.Context, message transcript.Message) (int64, error) {
-	seq, err := j.c.store.SaveMessageProgress(ctx, message)
+	seq, err := j.c.store.SaveMessageProgress(context.WithoutCancel(ctx), message)
 	if err != nil {
 		return 0, err
 	}
@@ -115,14 +117,14 @@ func (j coreJournal) BeginStreaming(ctx context.Context, message transcript.Mess
 }
 
 func (j coreJournal) Stream(ctx context.Context, message transcript.Message) error {
-	if err := j.c.store.UpdateMessageProgress(ctx, message); err != nil {
+	if err := j.c.store.UpdateMessageProgress(context.WithoutCancel(ctx), message); err != nil {
 		return err
 	}
 	return nil
 }
 
 func (j coreJournal) FinishStreaming(ctx context.Context, message transcript.Message) error {
-	if err := j.c.store.UpdateMessage(ctx, message); err != nil {
+	if err := j.c.store.UpdateMessage(context.WithoutCancel(ctx), message); err != nil {
 		return err
 	}
 	return nil

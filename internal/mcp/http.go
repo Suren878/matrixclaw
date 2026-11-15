@@ -17,7 +17,8 @@ import (
 // httpTransport is the streamable HTTP transport of cfg. Every request gets
 // its headers and, unless they hold one, an Authorization header: the bearer
 // token its variable holds or the OAuth access token of a sign-in. refused is
-// set when the server answers 401.
+// set when the server answers 401; a 403 insufficient_scope to a sign-in
+// fails the request with ErrMoreAccessRequired.
 func httpTransport(cfg ServerConfig, auth *OAuth, refused *atomic.Bool) (sdk.Transport, error) {
 	headers := maps.Clone(cfg.Headers)
 	if headers == nil {
@@ -33,6 +34,7 @@ func httpTransport(cfg ServerConfig, auth *OAuth, refused *atomic.Bool) (sdk.Tra
 	transport := &headerTransport{base: http.DefaultTransport, headers: headers, refused: refused}
 	if _, ok := headers["Authorization"]; !ok && auth != nil {
 		transport.token = func(ctx context.Context) (string, error) { return auth.accessToken(ctx, cfg) }
+		transport.stepUp = func(ctx context.Context, scopes []string) error { return auth.requireScopes(ctx, cfg, scopes) }
 	}
 	return &sdk.StreamableClientTransport{Endpoint: cfg.Endpoint, HTTPClient: &http.Client{Transport: transport}}, nil
 }
@@ -41,6 +43,7 @@ type headerTransport struct {
 	base    http.RoundTripper
 	headers map[string]string
 	token   func(context.Context) (string, error)
+	stepUp  func(context.Context, []string) error
 	refused *atomic.Bool
 }
 
@@ -61,6 +64,12 @@ func (t *headerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	res, err := t.base.RoundTrip(req)
 	if err == nil && res.StatusCode == http.StatusUnauthorized {
 		t.refused.Store(true)
+	}
+	if err == nil && res.StatusCode == http.StatusForbidden && t.stepUp != nil {
+		if challenge := bearerChallenge(res.Header.Values("WWW-Authenticate")); challenge["error"] == "insufficient_scope" {
+			_ = res.Body.Close()
+			return nil, t.stepUp(req.Context(), strings.Fields(challenge["scope"]))
+		}
 	}
 	return res, err
 }

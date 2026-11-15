@@ -135,7 +135,9 @@ func (c *Core) CompactSession(ctx context.Context, sessionID string) (CompactSes
 	if compact != nil {
 		request.CompactModel, request.CompactWindowTokens = compact, windowTokens
 	}
-	message, err := c.sessionEngine(c.sessionPricing(session, compact != nil)).Compact(ctx, request)
+	pricing := c.sessionPricing(session, compact != nil)
+	request.Fallbacks, pricing.fallbacks = c.fallbackModels(ctx, session)
+	message, err := c.sessionEngine(pricing).Compact(ctx, request)
 	if errors.Is(err, agentcontext.ErrNothingToSummarise) {
 		return CompactSessionResult{}, errNothingToCompact
 	}

@@ -32,6 +32,7 @@ type Core struct {
 	sessionGates    map[string]*sessionGate
 	tools           ToolExecutor
 	lspAvailable    func(workingDir string) bool
+	toolImages      ToolImageStore
 	skillsContext   SkillsPromptContextProvider
 	memory          Memory
 	runtimeStatus   RuntimeStatusContextProvider
@@ -141,6 +142,9 @@ type Config struct {
 	// RunStarter defaults to executing each run in a goroutine of its own.
 	RunStarter  RunStarter
 	Attachments agentcontext.AttachmentReader
+	// ToolImages keeps the images tool results return; without it they are
+	// dropped with a note.
+	ToolImages ToolImageStore
 	// ExternalAgents is the registry runs start with; SetExternalAgents swaps it.
 	ExternalAgents     *externalagents.Registry
 	ExternalAgentStore externalagents.AttachmentStore
@@ -178,6 +182,7 @@ func New(cfg Config) *Core {
 		store:          cfg.Store,
 		runStarter:     cfg.RunStarter,
 		attachments:    cfg.Attachments,
+		toolImages:     cfg.ToolImages,
 		externalAgents: cfg.ExternalAgents,
 		externalStore:  cfg.ExternalAgentStore,
 		skillsContext:  cfg.SkillsContext,

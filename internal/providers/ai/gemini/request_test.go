@@ -99,3 +99,14 @@ func TestOlderGeminiModelsGetTheToolsImagesInAUserTurnAfterTheResults(t *testing
 		t.Fatalf("images turn = %+v", images)
 	}
 }
+
+func TestGemini3IsToldOfAToolImageItDoesNotTake(t *testing.T) {
+	step := append([]providers.Message(nil), screenshotStep...)
+	step[2].Images = []providers.ImageContent{{MIMEType: "image/gif", DataBase64: "R0lG"}}
+	payload := (&Runtime{RuntimeBase: providers.RuntimeBase{Model: "gemini-3-flash-preview"}}).generatePayload(providers.Request{Messages: step})
+
+	response := payload.Contents[2].Parts[0].FunctionResponse
+	if response == nil || len(response.Parts) != 0 || response.Response["content"] != "Taken.\n[image omitted: Gemini takes PNG, JPEG and WebP in tool results, not image/gif]" {
+		t.Fatalf("function response = %+v", response)
+	}
+}

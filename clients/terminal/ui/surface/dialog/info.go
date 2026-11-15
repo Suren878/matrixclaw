@@ -1,11 +1,14 @@
 package dialog
 
 import (
+	"fmt"
+	"math"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 
 	components "github.com/Suren878/matrixclaw/clients/terminal/ui/components"
 	surfacecommon "github.com/Suren878/matrixclaw/clients/terminal/ui/surface/common"
@@ -32,21 +35,24 @@ type Info struct {
 	data    InfoData
 	loading bool
 	frame   int
+	// offset is the first body line shown; page is how many fit, as last drawn.
+	offset, page int
 
 	keyMap struct {
-		Close key.Binding
+		Close, Up, Down, PageUp, PageDown, Top, Bottom key.Binding
 	}
 }
 
 func NewInfo(_ *surfacecommon.Common, data InfoData) *Info {
-	return &Info{
-		data: data,
-		keyMap: struct {
-			Close key.Binding
-		}{
-			Close: key.NewBinding(key.WithKeys("esc", "enter", "alt+esc"), key.WithHelp("esc/enter", "close")),
-		},
-	}
+	d := &Info{data: data}
+	d.keyMap.Close = key.NewBinding(key.WithKeys("esc", "enter", "alt+esc"), key.WithHelp("esc/enter", "close"))
+	d.keyMap.Up = key.NewBinding(key.WithKeys("up", "k"))
+	d.keyMap.Down = key.NewBinding(key.WithKeys("down", "j"))
+	d.keyMap.PageUp = key.NewBinding(key.WithKeys("pgup", "b"))
+	d.keyMap.PageDown = key.NewBinding(key.WithKeys("pgdown", "space", "f"))
+	d.keyMap.Top = key.NewBinding(key.WithKeys("home", "g"))
+	d.keyMap.Bottom = key.NewBinding(key.WithKeys("end", "G"))
+	return d
 }
 
 func (d *Info) ID() string {
@@ -75,32 +81,66 @@ func (d *Info) HandleMsg(msg tea.Msg) Action {
 		return ActionCmd{Cmd: loadingTickCmd()}
 	}
 	keyMsg, ok := msg.(tea.KeyPressMsg)
-	if ok && key.Matches(keyMsg, d.keyMap.Close) {
+	if !ok {
+		return nil
+	}
+	switch {
+	case key.Matches(keyMsg, d.keyMap.Close):
 		if d.data.CloseAction != nil {
 			return d.data.CloseAction
 		}
 		return ActionClose{}
+	case key.Matches(keyMsg, d.keyMap.Up):
+		d.offset--
+	case key.Matches(keyMsg, d.keyMap.Down):
+		d.offset++
+	case key.Matches(keyMsg, d.keyMap.PageUp):
+		d.offset -= max(1, d.page-1)
+	case key.Matches(keyMsg, d.keyMap.PageDown):
+		d.offset += max(1, d.page-1)
+	case key.Matches(keyMsg, d.keyMap.Top):
+		d.offset = 0
+	case key.Matches(keyMsg, d.keyMap.Bottom):
+		d.offset = math.MaxInt / 2
 	}
 	return nil
 }
 
+// Draw shows the lines from the scroll offset on that fit; a body taller
+// than the screen scrolls with the arrows, page keys, home and end.
 func (d *Info) Draw(scr uv.Screen, area uv.Rectangle) *uv.Cursor {
 	frame := components.NewFrame(area.Dx(), area.Dy()).WithInnerWidth(0)
-	items := d.infoItems()
+	items := d.infoItems(max(1, frame.InnerWidth()-infoRowPadding))
 	if len(items) == 0 {
 		items = []components.Item{{Title: "(empty)", Disabled: true}}
 	}
+	help := "esc/enter close"
+	d.page = components.CardBodyLines(frame, help)
+	meta := ""
+	if len(items) > d.page {
+		help = "↑↓ pgup/pgdn scroll · esc/enter close"
+		d.page = components.CardBodyLines(frame, help)
+		d.offset = min(max(0, d.offset), len(items)-d.page)
+		meta = fmt.Sprintf("%d-%d of %d", d.offset+1, d.offset+d.page, len(items))
+	} else {
+		d.offset = 0
+	}
 	view := components.RenderInfoCard(frame, components.InfoData{
 		Title:          loadingTitle(d.title(), d.loading, d.frame),
+		Meta:           meta,
 		Items:          items,
 		Selected:       -1,
 		Footer:         d.footerItems(),
 		FooterSelected: 0,
-		Help:           "esc/enter close",
+		Help:           help,
+		Offset:         d.offset,
 	})
 	DrawCenter(scr, area, view)
 	return nil
 }
+
+// infoRowPadding is what a row's style takes of the card's inner width.
+const infoRowPadding = 4
 
 func (d *Info) StartLoading() tea.Cmd {
 	d.loading = true
@@ -124,11 +164,13 @@ func (d *Info) footerItems() []components.Item {
 	return nil
 }
 
-func (d *Info) infoItems() []components.Item {
+// infoItems are the rows, else the text's lines with plain lines wrapped
+// to width.
+func (d *Info) infoItems(width int) []components.Item {
 	if len(d.data.Rows) > 0 {
 		return infoRowItems(d.data.Rows)
 	}
-	return infoTextItems(d.data.Text)
+	return infoTextItems(d.data.Text, width)
 }
 
 func infoRowItems(rows []InfoRow) []components.Item {
@@ -142,7 +184,7 @@ func infoRowItems(rows []InfoRow) []components.Item {
 	return items
 }
 
-func infoTextItems(text string) []components.Item {
+func infoTextItems(text string, width int) []components.Item {
 	lines := strings.Split(strings.TrimSpace(text), "\n")
 	items := make([]components.Item, 0, len(lines))
 	for _, line := range lines {
@@ -159,7 +201,9 @@ func infoTextItems(text string) []components.Item {
 			items = append(items, components.Item{Title: strings.TrimSpace(label), Status: strings.TrimSpace(value)})
 			continue
 		}
-		items = append(items, components.Item{Title: line, Disabled: true})
+		for _, wrapped := range strings.Split(ansi.Wrap(line, width, " \t/\\._:=,;|-"), "\n") {
+			items = append(items, components.Item{Title: wrapped, Disabled: true})
+		}
 	}
 	return items
 }

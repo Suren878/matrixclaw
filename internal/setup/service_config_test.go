@@ -307,3 +307,20 @@ func TestFallbackModelsMustNameConfiguredProvidersAndModelsOnce(t *testing.T) {
 		t.Fatalf("fallbacks after deleting their provider = %+v, err = %v", left, err)
 	}
 }
+
+func TestAPriceIsSavedUnderItsTrimmedModelID(t *testing.T) {
+	service, store := testService(t, Config{})
+
+	_, err := service.Update(func(cfg *Config) error {
+		cfg.Providers = []ProviderConfig{{ID: "local", Name: "Local", Type: "openai-compatible", BaseURL: "http://127.0.0.1:8000/v1", Model: "big", Prices: map[string]PriceConfig{" big ": {Input: 1, Output: 2}}}}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.Load()
+	if _, ok := got.Providers[0].Prices["big"]; err != nil || !ok {
+		t.Fatalf("prices = %+v, err = %v", got.Providers[0].Prices, err)
+	}
+}

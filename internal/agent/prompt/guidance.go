@@ -55,6 +55,11 @@ func WebGuidance(tools Tools) string {
 	return strings.Join(lines, "\n")
 }
 
+// MCPResourcesGuidance says when to read what connected MCP servers publish.
+func MCPResourcesGuidance() string {
+	return "MCP resources:\n- list_mcp_resources lists the documents, files and records a connected MCP server publishes; read_mcp_resource reads one by its URI. When the task needs a server's data, list its resources and read the ones that bear on it instead of guessing what they say."
+}
+
 // VoiceOutputGuidance is the guidance for spoken/TTS output via text_to_speech.
 func VoiceOutputGuidance() string {
 	return "Voice output:\n- When the user asks for spoken, audio, voice, or TTS output, call the text_to_speech tool with the text that should be spoken.\n- Do not use shell commands, Piper runtime inspection, or local audio files for client voice output.\n- After a successful text_to_speech tool call, send follow-up text only when the user explicitly asked for a written answer or an explanation. Otherwise, do not send a confirmation message."

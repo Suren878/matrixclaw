@@ -26,16 +26,19 @@ func OAuthCredentialPaths() []string {
 // oauthRecord is one server's sign-in: the client it registered with the
 // issuer and the tokens it got for Resource at Endpoint.
 type oauthRecord struct {
-	Endpoint     string    `json:"endpoint"`
-	Resource     string    `json:"resource"`
-	Issuer       string    `json:"issuer"`
-	TokenURL     string    `json:"token_url"`
-	RedirectURL  string    `json:"redirect_url"`
-	ClientID     string    `json:"client_id"`
-	ClientSecret string    `json:"client_secret,omitempty"`
-	AuthMethod   string    `json:"auth_method,omitempty"`
-	Registered   bool      `json:"registered,omitempty"`
-	Scopes       []string  `json:"scopes,omitempty"`
+	Endpoint     string   `json:"endpoint"`
+	Resource     string   `json:"resource"`
+	Issuer       string   `json:"issuer"`
+	TokenURL     string   `json:"token_url"`
+	RedirectURL  string   `json:"redirect_url"`
+	ClientID     string   `json:"client_id"`
+	ClientSecret string   `json:"client_secret,omitempty"`
+	AuthMethod   string   `json:"auth_method,omitempty"`
+	Registered   bool     `json:"registered,omitempty"`
+	Scopes       []string `json:"scopes,omitempty"`
+	// StepUp are the scopes a call was refused for (403 insufficient_scope);
+	// the next sign-in asks for them too.
+	StepUp       []string  `json:"step_up,omitempty"`
 	AccessToken  string    `json:"access_token,omitempty"`
 	RefreshToken string    `json:"refresh_token,omitempty"`
 	Expiry       time.Time `json:"expiry,omitzero"`

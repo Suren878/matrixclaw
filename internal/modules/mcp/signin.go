@@ -12,7 +12,7 @@ import (
 )
 
 // SignInStates are the sign-in states of cfg's http servers: signed in, or
-// refused for want of a sign-in at their last connect.
+// refused for want of a sign-in at their last connect or of a scope at a call.
 func (m *Module) SignInStates(cfg setup.MCPConfig) map[string]string {
 	states := map[string]string{}
 	m.mu.RLock()
@@ -22,6 +22,8 @@ func (m *Module) SignInStates(cfg setup.MCPConfig) map[string]string {
 			continue
 		}
 		switch {
+		case m.auth != nil && m.auth.StepUpRequired(bridgeConfig(server, nil)):
+			states[server.ID] = setup.MCPSignInRequired
 		case m.auth != nil && m.auth.SignedIn(bridgeConfig(server, nil)):
 			states[server.ID] = setup.MCPSignedIn
 		case strings.Contains(m.failed[server.ID], mcpbridge.ErrSignInRequired.Error()):

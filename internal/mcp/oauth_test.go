@@ -149,3 +149,44 @@ func mustQuery(t *testing.T, address string) url.Values {
 	}
 	return parsed.Query()
 }
+
+func TestACallRefusedForAScopeAsksForASignInWithIt(t *testing.T) {
+	a := mcptest.NewAuthServer(t)
+	a.CallScope = "files:write"
+	cfg := ServerConfig{ID: "files", Transport: TransportHTTP, Endpoint: mcptest.NewProtectedServer(t, a), Timeout: 5 * time.Second}
+	auth := NewOAuth(filepath.Join(t.TempDir(), "mcp-oauth.json"), nil)
+	signInFor(t, auth, cfg)
+	session, err := Connect(t.Context(), cfg, auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = session.Close() }()
+
+	_, err = session.Tools()[0].Execute(t.Context(), tools.Call{Args: []byte(`{}`)})
+
+	if err == nil || !strings.Contains(err.Error(), errMoreAccessRequired.Error()) || !strings.Contains(err.Error(), "files:write") || !auth.StepUpRequired(cfg) {
+		t.Fatalf("call = %v, step-up required %v", err, auth.StepUpRequired(cfg))
+	}
+	address, err := auth.BeginSignIn(t.Context(), cfg, testRedirect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scope := mustQuery(t, address).Get("scope"); scope != "files:read offline_access files:write" {
+		t.Fatalf("scope = %q, want the granted scopes and the challenged one", scope)
+	}
+	callback, err := ParseCallback(mcptest.Approve(t, address))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := auth.CompleteSignIn(t.Context(), callback); err != nil || auth.StepUpRequired(cfg) {
+		t.Fatalf("complete = %v, step-up required %v", err, auth.StepUpRequired(cfg))
+	}
+	again, err := Connect(t.Context(), cfg, auth)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = again.Close() }()
+	if result, err := again.Tools()[0].Execute(t.Context(), tools.Call{Args: []byte(`{}`)}); err != nil || !strings.HasPrefix(result.Content, "echo") {
+		t.Fatalf("call after the new sign-in = %+v, %v", result, err)
+	}
+}

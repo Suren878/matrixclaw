@@ -116,8 +116,11 @@ sent only to the endpoint they were issued for: changing a server's endpoint
 needs a new sign-in. **Sign Out** forgets them and disconnects the server. A
 sign-in in progress expires after 10 minutes.
 
-Not implemented: the step-up flow for a 403 `insufficient_scope` at a call
-(sign in again), and client ID metadata documents.
+A call the server refuses with 403 `insufficient_scope` fails with "the
+server asks for more access", naming the scope, and the server's screen shows
+**Sign in** (`Sign-in required`) again: the next sign-in asks for the scopes
+granted before plus the challenged ones (the MCP spec's step-up). Client ID
+metadata documents are not used.
 
 ### How servers run
 
@@ -136,8 +139,10 @@ characters turned into `_`. A tool `search_issues` on server `github` becomes
 tools already start with its own name doubles it (`mcp_browser_browser_click`).
 `GET /v1/tools` lists the registered IDs.
 
-Text and structured results are passed to the model. Image and audio results
-reach it only as a placeholder such as `<image mime=image/png bytes=48213>`.
+Text and structured results are passed to the model. PNG, JPEG, GIF and
+WebP images reach a model with image input with the result (kept in temporary
+storage, see [IMAGES.md](IMAGES.md#images-tools-return)); other images and
+audio reach it as a placeholder such as `<audio mime=audio/wav bytes=48213>`.
 
 ### Deferred tools and `tool_search`
 

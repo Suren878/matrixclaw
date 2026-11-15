@@ -153,7 +153,7 @@ type stepPricing struct {
 
 func (p stepPricing) providerOf(step agent.Step) string {
 	switch {
-	case step.StopReason == agent.CompactStopReason && p.compact != "":
+	case step.CompactModel && p.compact != "":
 		return p.compact
 	case step.Fallback > 0 && step.Fallback <= len(p.fallbacks):
 		return p.fallbacks[step.Fallback-1]

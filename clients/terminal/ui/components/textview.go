@@ -20,7 +20,7 @@ func RenderTextViewCard(frame Frame, data TextViewData) string {
 
 func TextViewEditorHeight(frame Frame) int {
 	frame = frame.WithInnerWidth(0)
-	return max(3, textViewVisibleLines(frame, ""))
+	return CardBodyLines(frame, "")
 }
 
 func renderedTextBlock(frame Frame, text string) []string {
@@ -35,7 +35,9 @@ func renderedTextBlock(frame Frame, text string) []string {
 	return out
 }
 
-func textViewVisibleLines(frame Frame, help string) int {
+// CardBodyLines is how many body lines a card with a title and help fits in
+// the frame's height; 12 without a height.
+func CardBodyLines(frame Frame, help string) int {
 	if frame.Height <= 0 {
 		return 12
 	}

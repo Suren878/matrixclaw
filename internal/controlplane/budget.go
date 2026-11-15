@@ -99,12 +99,7 @@ func budgetInfoData(report core.SessionBudgetReport) InfoData {
 		{Label: "Session spend", Value: budgetValue(spendAgainst(report.Spend.SessionSpentUSD, report.Spend.SessionLimitUSD), report.Override.SpendUSD != nil)},
 		{Label: "Today, all sessions", Value: spendAgainst(report.Spend.DaySpentUSD, report.Spend.DayLimitUSD) + " (daemon.spend.day)"},
 	}
-	lines := make([]string, 0, len(rows)+2)
-	for _, row := range rows {
-		lines = append(lines, row.Label+": "+row.Value)
-	}
-	lines = append(lines, "", budgetUsage)
-	return InfoData{Title: "Run Budget", Text: strings.Join(lines, "\n"), Rows: rows}
+	return InfoData{Title: "Run Budget", Text: infoLines(rows) + "\n\n" + budgetUsage, Rows: rows}
 }
 
 func budgetValue(value string, session bool) string {

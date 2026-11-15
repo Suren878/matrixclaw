@@ -198,6 +198,13 @@ func normalizeProviderConfig(provider ProviderConfig) (ProviderConfig, bool) {
 	provider.MaxOutputTokens = max(provider.MaxOutputTokens, 0)
 	provider.ReasoningEffort = providers.NormalizeReasoningEffort(provider.ReasoningEffort)
 	provider.ToolUseMode = providers.NormalizeOptionalToolUseMode(provider.ToolUseMode)
+	if len(provider.Prices) > 0 {
+		prices := make(map[string]PriceConfig, len(provider.Prices))
+		for model, price := range provider.Prices {
+			prices[strings.TrimSpace(model)] = price
+		}
+		provider.Prices = prices
+	}
 	if provider.ID == "" {
 		return ProviderConfig{}, false
 	}

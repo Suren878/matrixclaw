@@ -1,7 +1,10 @@
 package agent_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -133,5 +136,85 @@ func TestAResumedRunStaysOnItsFallback(t *testing.T) {
 
 	if len(primary.Requests()) != 0 || len(fallback.Requests()) != 1 || outcome.RunState.Fallbacks != 1 || outcome.RunState.Carried().Fallbacks != 0 {
 		t.Fatalf("requests = %d, %d, state = %+v", len(primary.Requests()), len(fallback.Requests()), outcome.RunState)
+	}
+}
+
+func TestASummaryTheModelFailsIsWrittenByTheFallback(t *testing.T) {
+	f := agenttest.NewFixture()
+	f.WithHistory(pastTurn(400_000)...)
+	f.Window = 100_000
+	primary := namedModel{agenttest.NewScriptedModel(failing(expiredKey)), "anthropic-compatible", "claude-opus-5-5"}
+	fallback := namedModel{agenttest.NewScriptedModel(by("gpt-5.4-mini", text("SUMMARY")), by("gpt-5.4-mini", text("Done on the fallback."))), "openai-compatible", "gpt-5.4-mini"}
+
+	outcome := runTask(t, f, fallbackTask(f, primary, fallback))
+
+	if outcome.Status != agent.StatusCompleted || len(primary.Requests()) != 1 || len(fallback.Requests()) != 2 || !isSummaryRequest(fallback.Requests()[0]) {
+		t.Fatalf("outcome = %+v, requests = %d, %d", outcome, len(primary.Requests()), len(fallback.Requests()))
+	}
+	if marks := boundaries(f.Journal.Messages); len(marks) != 1 || marks[0].Compaction.Summary != "SUMMARY" {
+		t.Fatalf("boundaries = %+v", marks)
+	}
+	var stops []string
+	for _, step := range f.Journal.Steps {
+		stops = append(stops, fmt.Sprintf("%s:%s:%d", step.Model, step.StopReason, step.Fallback))
+	}
+	if strings.Join(stops, ",") != "claude-opus-5-5:fallback:0,gpt-5.4-mini:compact:1,gpt-5.4-mini:end_turn:1" {
+		t.Fatalf("run steps = %v", stops)
+	}
+}
+
+func TestManualCompactFallsBackWhenTheModelFails(t *testing.T) {
+	f := agenttest.NewFixture()
+	f.WithHistory(pastTurn(1_000)...)
+	primary := namedModel{agenttest.NewScriptedModel(failing(expiredKey)), "anthropic-compatible", "claude-opus-5-5"}
+	fallback := namedModel{agenttest.NewScriptedModel(text("SUMMARY")), "openai-compatible", "gpt-5.4-mini"}
+
+	boundary, err := f.Engine().Compact(context.Background(), agent.CompactRequest{
+		SessionID: agenttest.SessionID,
+		Model:     primary,
+		Fallbacks: []agent.Fallback{{Model: fallback, Label: "OpenAI, model gpt-5.4-mini"}},
+	})
+
+	if err != nil || boundary.Compaction == nil || boundary.Compaction.Summary != "SUMMARY" {
+		t.Fatalf("boundary = %+v, err = %v", boundary, err)
+	}
+}
+
+func TestAFallbackWithoutImageInputIsToldOfTheToolsImage(t *testing.T) {
+	f := agenttest.NewFixture()
+	f.Tools.Funcs["screenshot"] = func(tools.Call) tools.Result {
+		return tools.Result{Content: "Taken.", Images: []transcript.ImagePart{{MIMEType: "image/png", DataBase64: "cG5n"}}}
+	}
+	primary := visionModel{agenttest.NewScriptedModel(calls(call("c1", "screenshot")), failing(expiredKey))}
+	fallback := agenttest.NewScriptedModel(text("Done."))
+
+	runTask(t, f, fallbackTask(f, primary, fallback))
+
+	result, ok := toolResultOf(fallback.Requests()[0], "c1")
+	if !ok || len(result.Images) != 0 || !strings.Contains(result.Content, "does not support image input") {
+		t.Fatalf("tool result sent to the fallback = %+v", result)
+	}
+}
+
+func TestToolsLoadedEarlierReachAFallbackThatTakesTools(t *testing.T) {
+	f := agenttest.NewFixture()
+	f.Tools.Funcs["mcp_docs_search"] = func(tools.Call) tools.Result { return tools.Result{Content: "found"} }
+	f.Tools.Funcs["tool_search"] = func(tools.Call) tools.Result { return tools.Result{Content: "Loaded."} }
+	f.Tools.Deferred = map[string]bool{"mcp_docs_search": true}
+	f.WithHistory(
+		transcript.Message{ID: "load_call", SessionID: agenttest.SessionID, RunID: "run_0", Role: transcript.MessageRoleAssistant, Parts: []transcript.MessagePart{{Kind: transcript.MessagePartKindToolCall, ToolCall: &transcript.ToolCallPart{ID: "load", Name: "tool_search", Input: `{"names":["mcp_docs_search"]}`, Finished: true}}}},
+		transcript.Message{ID: "load_result", SessionID: agenttest.SessionID, RunID: "run_0", Role: transcript.MessageRoleTool, Parts: []transcript.MessagePart{{Kind: transcript.MessagePartKindToolResult, ToolResult: &transcript.ToolResultPart{ToolCallID: "load", Name: "tool_search", Content: "Loaded.", Load: []string{"mcp_docs_search"}}}}},
+	)
+	primary := toollessModel{agenttest.NewScriptedModel(failing(expiredKey))}
+	fallback := agenttest.NewScriptedModel(text("Done."))
+
+	runTask(t, f, fallbackTask(f, primary, fallback))
+
+	var names []string
+	for _, tool := range fallback.Requests()[0].Tools {
+		names = append(names, tool.Name)
+	}
+	if !slices.Contains(names, "mcp_docs_search") {
+		t.Fatalf("fallback tools = %v, want the tool loaded before", names)
 	}
 }

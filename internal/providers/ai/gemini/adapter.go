@@ -215,13 +215,14 @@ func encodeMessage(message providers.Message, toolNames map[string]string) gemin
 		if message.IsError {
 			key = "error"
 		}
+		images, omitted := functionResponseImages(message.Images)
 		return geminiContent{
 			Role: "user",
 			Parts: []geminiPart{{
 				FunctionResponse: &geminiFunctionResponse{
 					Name:     name,
-					Response: map[string]any{key: strings.TrimSpace(message.Content)},
-					Parts:    functionResponseImages(message.Images),
+					Response: map[string]any{key: strings.TrimSpace(strings.TrimSpace(message.Content) + "\n" + strings.Join(omitted, "\n"))},
+					Parts:    images,
 				},
 			}},
 		}
@@ -263,18 +264,22 @@ func functionResponseMedia(model string) bool {
 }
 
 // functionResponseImages are a tool result's images as function response
-// parts; Gemini takes PNG, JPEG and WebP there.
-func functionResponseImages(images []providers.ImageContent) []geminiFunctionResponsePart {
+// parts, and a note for each Gemini does not take there (only PNG, JPEG and
+// WebP).
+func functionResponseImages(images []providers.ImageContent) ([]geminiFunctionResponsePart, []string) {
 	var parts []geminiFunctionResponsePart
+	var omitted []string
 	for _, image := range images {
 		data := strings.TrimSpace(image.DataBase64)
 		switch mediaType := image.MediaType(); {
 		case data == "":
 		case mediaType == "image/png" || mediaType == "image/jpeg" || mediaType == "image/webp":
 			parts = append(parts, geminiFunctionResponsePart{InlineData: &geminiInlineData{MIMEType: mediaType, Data: data}})
+		default:
+			omitted = append(omitted, "[image omitted: Gemini takes PNG, JPEG and WebP in tool results, not "+mediaType+"]")
 		}
 	}
-	return parts
+	return parts, omitted
 }
 
 // appendGeminiContent sends all function responses of one step in one content.

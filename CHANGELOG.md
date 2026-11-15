@@ -34,7 +34,8 @@
   to a scratch git repository, the prompt runs in a `full_auto` session of an
   isolated daemon (its own setup, database and port, never the live install)
   and a check script decides pass or fail. Per task it records the run's
-  status, stop reason, steps, tokens and time in a JSON result file;
+  status, stop reason and time, and the steps, tokens and cost of the task
+  with its subagents and wake runs, in a JSON result file;
   `matrixclaw eval report` compares result files per model or label. The
   repository ships 17 offline Go, Python and shell tasks in `evals/`. See
   [Evals](docs/EVALS.md).
@@ -43,12 +44,15 @@
   models: adaptive thinking with that effort on Claude 4.6 and later (xhigh
   from 4.7), a thinking budget on Claude 3.7 to 4.5. Thinking text comes back
   summarized. An Anthropic-compatible server that rejects the thinking fields
-  is sent requests without them.
+  is sent requests without them. A new Anthropic provider defaults to
+  Claude Sonnet 5.5 (`claude-sonnet-5-5`), and the Claude 5 family, Opus 4.8
+  and Fable count with their 1M-token window before the model list is read.
 - **Fallback models.** When the session's model keeps failing (expired key,
   quota, an overloaded or unreachable provider), the run continues on the
-  next model of `fallback_models` instead of stopping. The switch is shown as
-  a note in the session and as a `fallback` row in the run's steps. Set the
-  list under `/provider` -> Fallback models.
+  next model of `fallback_models` instead of stopping; a summary, `/compact`'s
+  too, falls back the same way. The switch is shown as a note in the session
+  and as a `fallback` row in the run's steps. Set the list under `/provider`
+  -> Fallback models.
 - **See the model think.** While a reply streams, the terminal's working line
   shows "Thinking: ..." with the latest line of the model's reasoning, and
   "Preparing <tool>" as soon as the model starts writing a tool call, before
@@ -56,8 +60,10 @@
 - **Tools show images.** An image a tool returns, such as a browser
   screenshot from an MCP server, reaches the model with the tool's result:
   inside the result on Anthropic and Gemini 3, in a message right after the
-  results elsewhere. Before, MCP images reached the model only as a line
-  like `<image mime=image/png bytes=...>`.
+  results elsewhere; a model or format that cannot take it gets a note. The
+  images are kept in temporary storage, not in the database. Before, MCP
+  images reached the model only as a line like
+  `<image mime=image/png bytes=...>`.
 - **Headers for remote MCP servers.** An http MCP server takes `headers`
   (an API key, `Authorization: Bearer ...`) or `bearer_token_env`, the
   variable holding its token; both are set on the server's edit screen.
@@ -69,7 +75,8 @@
   follow the MCP authorization spec; a browser on another machine works by
   pasting the address it ends on. Tokens are kept in `mcp-oauth.json` in the
   auth directory, not in setup.json. Servers without dynamic registration
-  take `oauth_client_id` and `oauth_client_secret`.
+  take `oauth_client_id` and `oauth_client_secret`. A call refused for a
+  missing scope asks for a new sign-in that includes it.
 - **MCP resources and prompts.** The assistant lists and reads the resources
   of connected MCP servers with the read-only `list_mcp_resources` and
   `read_mcp_resource`. `/prompts` sends a server's prompt, its arguments
@@ -101,23 +108,17 @@
   reason and retries of each step, its tool calls with status and duration,
   summaries, loop-guard and budget notes, and the subagents it started
   (`/trace runs`, `GET /v1/runs/{id}/trace`).
-
-### Upgrade notes
-
-- setup.json may now hold `headers`, `bearer_token_env`, `oauth_client_id`
-  and `oauth_client_secret` on MCP servers and `modules.mcp.tool_search_percent`.
-  An older binary refuses a setup.json with any of them set ("unknown keys");
-  remove them before downgrading. OAuth tokens in `mcp-oauth.json` are
-  ignored by older binaries.
 - **Memory past 20 entries.** The prompt now carries an index of memory, one
   line per entry (id, scope and key, a short description), within 8 KiB: the
   project's entries first, then the most recently used or changed. The model
   reads an entry in full with `memory` `read` and finds the rest with
   `search`; neither asks. Entries get a one-line `description`, shown on
-  `/memory` too. A run in a subdirectory of a project sees that project's
-  entries, and a run without a working directory no longer sees every
-  project's. The index keeps a fixed order, so the provider's prompt cache
-  survives between runs. See [docs/MEMORY.md](docs/MEMORY.md).
+  `/memory` too, and session reviews fill it in for the memory they suggest
+  and no longer suggest what memory already holds. A run in a subdirectory of
+  a project sees that project's entries, and a run without a working
+  directory no longer sees every project's. The index keeps a fixed order, so
+  the provider's prompt cache survives between runs. See
+  [docs/MEMORY.md](docs/MEMORY.md).
 - **`session_search` searches what was said.** Matches leave out tool output,
   tool-call steps, engine notes, summaries and subagent sessions; they can be
   narrowed by working directory and date, and `message_id` reads the
@@ -128,23 +129,33 @@
   wrote are kept in the database, so editing a file read before a daemon
   restart no longer asks for another read; a file changed outside since is
   still refused.
-- The database gains migrations 008 and 009 (memory search and descriptions;
-  run roles and the file versions). Back up before upgrading.
-- The database gains migration 010 (new `run_steps` and `session_budgets`
-  columns, an index on `run_steps.created_at`). Back up first (see
-  [docs/STORAGE.md](docs/STORAGE.md#database)); an older binary refuses the
-  migrated database.
+- The terminal's info screens scroll, so a long `/trace` step shows whole.
+
+### Upgrade notes
+
+- **Back up the database first** (see
+  [docs/STORAGE.md](docs/STORAGE.md#database)). It gains migrations 008
+  (memory descriptions and search), 009 (run roles and the file versions
+  sessions saw) and 010 (`run_steps` provider, reply, retries and cost,
+  `session_budgets.spend_usd`, an index on `run_steps.created_at`).
+  Migrations are one-way: an older binary refuses the migrated database.
+- **setup.json keys an older binary refuses** ("unknown keys") once they are
+  set: `fallback_models`, `providers[].prices`, `daemon.spend`,
+  `modules.mcp.tool_search_percent`, and `headers`, `bearer_token_env`,
+  `oauth_client_id` and `oauth_client_secret` on MCP servers. Remove them
+  before going back. OAuth tokens in `mcp-oauth.json` are ignored by older
+  binaries.
 - Steps recorded before the upgrade have no price and show as "price
   unknown"; they count toward no spend limit. Tool durations and step
   retries are recorded from the upgrade on.
-- setup.json loading is strict: once `providers[].prices` or `daemon.spend`
-  is set, an older binary refuses the file. Remove those keys before going
-  back.
 - OpenRouter prices are learned the next time its models are listed (the
   model picker or setup); until then its models have no price.
 - `GET /v1/sessions/{id}/usage` now covers the session with its subagents and
   reports `summary`, `models`, `days`, `records` and `spend`; `summary` no
   longer carries `session_id` (the report does).
+- An Anthropic provider whose model is not set in setup.json now uses
+  `claude-sonnet-5-5` instead of `claude-sonnet-4-5`, which Anthropic retires
+  on 2026-11-30; a provider that names its model keeps it.
 
 ## v0.2.4
 

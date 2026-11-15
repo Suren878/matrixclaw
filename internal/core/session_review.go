@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -165,7 +166,7 @@ func (c *Core) reviewSession(ctx context.Context, sessionID string, settings Ses
 	if err != nil {
 		return err
 	}
-	remembered, err := c.memory.List(ctx, memory.Filter{WorkingDir: session.WorkingDir})
+	remembered, err := c.memory.Index(ctx, session.WorkingDir)
 	if err != nil {
 		return err
 	}
@@ -175,7 +176,7 @@ func (c *Core) reviewSession(ctx context.Context, sessionID string, settings Ses
 	}
 	request := providers.Request{
 		SystemPrompt:    reviewSystemPrompt,
-		Messages:        []providers.Message{{Role: string(transcript.MessageRoleUser), Content: reviewInput(session, skills, remembered, agentcontext.TranscriptTail(messages, tailTokens))}},
+		Messages:        []providers.Message{{Role: string(transcript.MessageRoleUser), Content: reviewInput(session, skills, remembered.Text, agentcontext.TranscriptTail(messages, tailTokens))}},
 		MaxOutputTokens: reviewOutputTokens,
 	}
 	if !c.reviews.ask(session.ID, c.now(), settings.Interval) {
@@ -189,7 +190,7 @@ func (c *Core) reviewSession(ctx context.Context, sessionID string, settings Ses
 	if err != nil {
 		return fmt.Errorf("the reply was not a review: %w", err)
 	}
-	drafts, suggested, err := c.fileReview(ctx, review, remembered)
+	drafts, suggested, err := c.fileReview(ctx, review)
 	if err != nil || drafts+suggested == 0 {
 		return err
 	}
@@ -273,27 +274,22 @@ func (c *Core) generateReview(ctx context.Context, runID string, providerID stri
 }
 
 // fileReview files the review's skills as drafts and its memories as pending
-// entries, leaving out entries already remembered or suggested.
-func (c *Core) fileReview(ctx context.Context, review sessionReview, remembered []memory.Entry) (drafts int, suggested int, err error) {
+// entries, leaving out entries a memory search finds remembered or suggested.
+func (c *Core) fileReview(ctx context.Context, review sessionReview) (drafts int, suggested int, err error) {
 	for _, proposal := range review.Skills {
 		if _, err := c.reviews.learning.DraftProposal(ctx, proposal); err != nil {
 			return drafts, suggested, err
 		}
 		drafts++
 	}
-	pending, err := c.memory.List(ctx, memory.Filter{Pending: true})
-	if err != nil {
-		return drafts, suggested, err
-	}
-	known := map[string]bool{}
-	for _, entry := range append(remembered, pending...) {
-		known[strings.ToLower(entry.Content)] = true
-	}
 	for _, entry := range review.Memories {
-		if known[strings.ToLower(entry.Content)] {
+		known, err := c.memoryHolds(ctx, entry)
+		if err != nil {
+			return drafts, suggested, err
+		}
+		if known {
 			continue
 		}
-		known[strings.ToLower(entry.Content)] = true
 		entry.Pending = true
 		if _, err := c.memory.Create(ctx, entry); err != nil {
 			return drafts, suggested, err
@@ -301,6 +297,26 @@ func (c *Core) fileReview(ctx context.Context, review sessionReview, remembered 
 		suggested++
 	}
 	return drafts, suggested, nil
+}
+
+// memoryHolds reports whether an approved entry the entry's directory sees,
+// or a pending suggestion, already says what entry says.
+func (c *Core) memoryHolds(ctx context.Context, entry memory.Entry) (bool, error) {
+	for _, pending := range []bool{false, true} {
+		found, err := c.memory.List(ctx, memory.Filter{Query: entry.Content, WorkingDir: entry.WorkingDir, Pending: pending})
+		if err != nil {
+			return false, err
+		}
+		if slices.ContainsFunc(found, func(known memory.Entry) bool { return sameMemory(known.Content, entry.Content) }) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// sameMemory compares two contents ignoring case and spacing.
+func sameMemory(a, b string) bool {
+	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
 }
 
 func reviewNoticeText(drafts int, suggested int) string {
