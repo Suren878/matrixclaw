@@ -12,8 +12,7 @@ import (
 )
 
 // subagentsPrompt is the parent's guidance for the agent tool with the
-// runtimes, providers and agent types it may pick now; a coding parent may
-// pick the user's agent types too.
+// runtimes, providers and agent types it may pick now.
 func (c *Core) subagentsPrompt(ctx context.Context, coding bool, turn nativeTurn) string {
 	workingDir := turn.WorkingDir
 	runtimes := c.subagentRuntimeInfo(ctx)
@@ -22,7 +21,7 @@ func (c *Core) subagentsPrompt(ctx context.Context, coding bool, turn nativeTurn
 		external = append(external, runtime.PromptLine())
 	}
 	var types []prompt.AgentType
-	for _, profile := range c.agentProfiles(workingDir, coding) {
+	for _, profile := range c.agentProfiles(workingDir, c.ownerAgentsOffered(ctx, turn.RunID)) {
 		types = append(types, prompt.AgentType{Name: profile.Name, Description: profile.Description})
 	}
 	return prompt.Subagents(prompt.SubagentsInfo{
@@ -56,7 +55,7 @@ func (c *Core) agentToolSpec(ctx context.Context, spec tools.Spec, turn nativeTu
 			provider["enum"] = providerIDs(llms.Providers())
 		}
 	}
-	agentType["enum"] = agentTypeNames(c.agentProfiles(turn.WorkingDir, c.codingRun(ctx, turn)))
+	agentType["enum"] = agentTypeNames(c.agentProfiles(turn.WorkingDir, c.ownerAgentsOffered(ctx, turn.RunID)))
 	if raw, err := json.Marshal(schema); err == nil {
 		spec.InputJSONSchema = raw
 	}

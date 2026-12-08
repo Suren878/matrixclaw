@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Suren878/matrixclaw/internal/core"
@@ -159,5 +160,41 @@ func TestARunWithMCPResourcesIsToldWhenToReadThem(t *testing.T) {
 
 	if !strings.Contains(system, "MCP resources:\n- list_mcp_resources lists") {
 		t.Fatalf("system prompt lacks the resources guidance:\n%s", system)
+	}
+}
+
+func TestAChildDefersMCPToolsAndLoadsThemWithToolSearch(t *testing.T) {
+	t.Parallel()
+	app, db, cleanup := newCrashRecoveryCore(t)
+	defer cleanup()
+	executors := append(core.AgentToolExecutors(app), core.ToolSearchExecutors(app)...)
+	app.SetTools(tools.NewRegistry(append(executors, remoteTool{"mcp_docs_alpha"}, remoteTool{"mcp_docs_beta"})...))
+	app.SetTuning(core.Tuning{ToolSearchPercent: 1})
+	var mu sync.Mutex
+	var child [][]string
+	app.SetSessionLLMs(recoveryLLMs{runtime: generationRuntimeFunc(func(_ context.Context, request providers.Request) (providers.Response, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case childTask(request) != "":
+			child = append(child, toolNames(request))
+			if len(child) == 1 {
+				return providers.Response{ToolCalls: []providers.ToolCall{{ID: "child-load", Name: "tool_search", Arguments: []byte(`{"names":["mcp_docs_beta"]}`)}}}, nil
+			}
+			return providers.Response{Text: "child done"}, nil
+		case len(toolResults(request)) == 0:
+			return providers.Response{ToolCalls: []providers.ToolCall{{ID: "call-child", Name: "agent", Arguments: []byte(`{"description":"Docs","prompt":"docs task"}`)}}}, nil
+		default:
+			return providers.Response{Text: "Parent done."}, nil
+		}
+	})})
+	_, run := saveCrashRecoveryRun(t, db, "child_defer", core.RunStatusAccepted, false)
+	if err := app.ExecuteRun(context.Background(), run.ID); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(child) != 2 || slices.Contains(child[0], "mcp_docs_beta") || !slices.Contains(child[0], "tool_search") || !slices.Contains(child[1], "mcp_docs_beta") {
+		t.Fatalf("child tools per request = %v, want beta deferred, then loaded", child)
 	}
 }

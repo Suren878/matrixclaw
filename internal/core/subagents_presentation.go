@@ -49,10 +49,12 @@ func subagentUserPrompt(prompt string, workingDir string, task Task) string {
 }
 
 // subagentToolAllowed says whether children get a tool: not the agent tool,
-// await, memory, voice or other automation, storage and skill tools.
+// await, memory, voice or other automation, storage and skill tools. They do
+// get todo_write and tool_search, which loads deferred MCP tools a child may
+// call, so a child on a small window is not handed every MCP definition.
 func subagentToolAllowed(spec tools.Spec) bool {
 	id := strings.ToLower(strings.TrimSpace(spec.ID))
-	if id == todo.ToolName {
+	if id == todo.ToolName || id == toolSearchToolName {
 		return true
 	}
 	if id == "memory" || id == "text_to_speech" {

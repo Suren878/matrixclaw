@@ -14,6 +14,13 @@
   provider's model requests at once in place of `daemon.model_concurrency`,
   so ten children can share a local GPU while cloud providers keep the
   daemon's limit.
+- **Owner agent types in chat.** The owner's agent files
+  (`~/.config/matrixclaw/agents/*.md`) are offered to every run but a guest's
+  reply-once answer, so a Telegram chat without a working directory can
+  start a `writer` type too. Project agent files still need the project.
+- **Subagents get `tool_search`.** A child's MCP tools are deferred behind
+  `tool_search` like its parent's when their definitions take too much of
+  the child's window, instead of all being sent whole.
 - **Web client.** `matrixclawd` serves a browser client at its own address
   (`http://127.0.0.1:8080/`): sign in with the API token and work with the
   same sessions as in the terminal and Telegram, on a desktop or a phone.

@@ -78,6 +78,13 @@ func (c *Core) codingRun(ctx context.Context, turn nativeTurn) bool {
 	return turn.ToolUse && turn.WorkingDir != "" && !c.runRepliesOnce(ctx, turn.RunID)
 }
 
+// ownerAgentsOffered reports whether the run may start the owner's and its
+// project's agent types: every run but a reply-once answer to a guest. A run
+// without a working directory has no project, so only the owner's.
+func (c *Core) ownerAgentsOffered(ctx context.Context, runID string) bool {
+	return !c.runRepliesOnce(ctx, runID)
+}
+
 // runRepliesOnce reports whether the run answers a reply-once address (a
 // Telegram guest query or inline message): a chat answer, often for someone
 // other than the owner, which gets neither the coding manual nor the

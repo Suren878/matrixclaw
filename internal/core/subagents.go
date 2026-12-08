@@ -208,11 +208,9 @@ func (c *Core) endSubagentStart(ctx context.Context, parentID string, name strin
 }
 
 // subagentProfile is the profile the call's child runs with: its agent type
-// among those the parent may pick, read-only when the call asks for it. A
-// coding parent may pick the user's agent types; other runs (such as a
-// guest's reply-once answer) only the builtins.
+// among those the parent may pick, read-only when the call asks for it.
 func (c *Core) subagentProfile(ctx context.Context, parent Session, input AgentInput) (AgentProfile, error) {
-	userAgents := c.codingRun(ctx, nativeTurn{RunID: input.ParentRunID, WorkingDir: parent.WorkingDir, ToolUse: true})
+	userAgents := c.ownerAgentsOffered(ctx, input.ParentRunID)
 	profile, ok := c.agentProfile(parent.WorkingDir, userAgents, input.AgentType)
 	if !ok {
 		return AgentProfile{}, fmt.Errorf("%w: unknown agent_type %q; available: %s", ErrInvalidInput, input.AgentType, strings.Join(agentTypeNames(c.agentProfiles(parent.WorkingDir, userAgents)), ", "))

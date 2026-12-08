@@ -101,11 +101,13 @@ func TestUnknownAgentTypeIsRefused(t *testing.T) {
 }
 
 // offeredAgentTypes is the agent_type enum of the agent tool a parent run
-// in dir is offered; replyOnce makes it answer a guest's reply-once message.
-func offeredAgentTypes(t *testing.T, dir string, replyOnce bool) []string {
+// in dir ("" for none) is offered, with the owner's agent files in
+// agentsDir; replyOnce makes it answer a guest's reply-once message.
+func offeredAgentTypes(t *testing.T, dir string, agentsDir string, replyOnce bool) []string {
 	t.Helper()
-	app, db, cleanup := newCrashRecoveryCore(t)
+	db, cleanup := newCrashRecoveryStore(t)
 	defer cleanup()
+	app := core.New(core.Config{Store: db, PromptEnvironment: core.PromptEnvironment{AgentsDir: agentsDir}})
 	app.SetTools(tools.NewRegistry(core.AgentToolExecutors(app)...))
 	var request providers.Request
 	app.SetSessionLLMs(recoveryLLMs{runtime: generationRuntimeFunc(func(_ context.Context, seen providers.Request) (providers.Response, error) {
@@ -153,10 +155,24 @@ func TestProjectAgentTypesAreOfferedToCodingRunsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := offeredAgentTypes(t, repo, false); !slices.Contains(got, "db") {
+	if got := offeredAgentTypes(t, repo, "", false); !slices.Contains(got, "db") {
 		t.Fatalf("a coding run is offered %v, want the project's db type", got)
 	}
-	if got := offeredAgentTypes(t, repo, true); slices.Contains(got, "db") || !slices.Contains(got, "explore") {
+	if got := offeredAgentTypes(t, repo, "", true); slices.Contains(got, "db") || !slices.Contains(got, "explore") {
+		t.Fatalf("a guest's reply-once run is offered %v, want only the builtins", got)
+	}
+}
+
+func TestOwnerAgentTypesAreOfferedWithoutAWorkingDirectory(t *testing.T) {
+	t.Parallel()
+	agents := t.TempDir()
+	if err := os.WriteFile(filepath.Join(agents, "writer.md"), []byte("---\nprovider: house\n---\nWrite articles."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := offeredAgentTypes(t, "", agents, false); !slices.Contains(got, "writer") {
+		t.Fatalf("a chat run without a directory is offered %v, want the owner's writer type", got)
+	}
+	if got := offeredAgentTypes(t, "", agents, true); slices.Contains(got, "writer") {
 		t.Fatalf("a guest's reply-once run is offered %v, want only the builtins", got)
 	}
 }

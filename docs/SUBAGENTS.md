@@ -109,9 +109,10 @@ out.
 - **Project agents**: the nearest `.matrixclaw/agents/*.md` from the working
   directory up to the git root. They may not redefine a builtin type.
 
-**Trust.** User and project agents are offered only to coding runs: a run
-with tools and a working directory that does not answer a reply-once address
-(a Telegram guest query or inline message). That is the gate the project's
+**Trust.** User and project agents are offered to every run that does not
+answer a reply-once address (a Telegram guest query or inline message), so
+the owner's types work in a Telegram chat without a working directory too;
+project agents need one, being read from it. That is the gate the project's
 `AGENTS.md` files already pass, and a project agent can do no more than they
 can: its prompt is text from the same repository, its tools only narrow what
 a general child has, its budget is capped, it cannot name a provider (such

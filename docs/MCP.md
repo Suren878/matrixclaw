@@ -164,7 +164,9 @@ them by name only:
 A loaded tool is the same tool: the same permission rules and approval, plan
 mode, read-only subagents (which neither list nor load a tool they could not
 call) and restart recovery apply to it. The tools a run may load are fixed
-when it starts, as its whole tool list is.
+when it starts, as its whole tool list is. Subagents defer and load the same
+way, measured against their own model's window, so a child on a small local
+model is not handed every MCP definition.
 
 **Prompt cache.** The tool list is the start of the cached prompt prefix, so
 it changes only by appending: a loaded definition goes after every tool the
