@@ -347,7 +347,8 @@ Messages are ordered by an integer `seq` and never rewritten.
 
 Subpackages: `context` (token estimates, conversation building, elision,
 summary boundaries), `toolsched` (parallel batches of up to 8 calls, daemon-wide
-keyed locks, the model-request semaphore `daemon.model_concurrency`), `prompt`
+keyed locks, the model-request semaphores of `daemon.model_concurrency` and
+`providers[].concurrency`), `prompt`
 (fixed texts and tool guidance), `todo` (items, validation, rendering),
 `agenttest` (scripted model and port fakes for tests).
 

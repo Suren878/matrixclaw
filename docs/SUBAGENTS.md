@@ -15,11 +15,47 @@ returns only its final report. Code: `internal/core/subagents*.go`,
 | `readonly` | read-only tools for any type |
 | `isolation` | `shared` (the parent's directory) or `worktree` (its own git worktree) |
 | `background` | return a task id at once; the report arrives as a message |
-| `runtime`, `model` | child runtime (native `matrixclaw` or an external agent) and model |
+| `runtime` | child runtime: native `matrixclaw` or an external agent |
+| `provider`, `model` | the child's model (below) |
 | `output_schema` | a JSON schema the final report must match |
 
-The `agent_type` and `runtime` enums list only what the run may pick now.
-`agent_type` and `output_schema` work with the native runtime only.
+The `agent_type`, `runtime` and `provider` enums list only what the run may
+pick now. `agent_type`, `provider` and `output_schema` work with the native
+runtime only.
+
+## The child's model
+
+A native child runs on its parent's provider and model unless the call (or
+its type) names another:
+
+- Neither `provider` nor `model`: the parent's own model ("start the same
+  agents").
+- `model` only: that model of the parent's provider.
+- `provider`: that configured provider, on its default model unless `model`
+  names one.
+
+`model` is matched against the provider's model listing: an exact id in any
+case, or a part of a name that fits exactly one model (`gemma`). A name that
+fits several is refused with those, one that fits none with the listing, so
+the parent can retry;
+without a listing (the provider does not answer) the name goes to the
+provider as given. A listing is reused for a minute, so children started
+together list once.
+
+A run that answers a reply-once address (a Telegram guest query or inline
+message) keeps its children on its own provider.
+
+To run many children on a local server at once, give the provider its own
+request limit and raise the background limit in setup.json:
+
+```json
+"providers": [{"id": "foresko", "concurrency": 10, ...}],
+"daemon": {"background_agents": 10, ...}
+```
+
+`providers[].concurrency` bounds that provider's model requests in place of
+`daemon.model_concurrency` (default 4), which keeps bounding the others. A
+run waits on the slots of its session's provider, fallback models included.
 
 Tools that come with it (children never get them):
 
@@ -56,7 +92,8 @@ name: db-expert          # default: the file name; lowercase, digits, - and _
 description: knows the schema and migrations
 tools: [read, grep, glob, bash]   # or "Read, Grep"; omit for every child tool
 readonly: true
-model: gpt-5.1-mini      # a model of the parent's provider; "inherit" = parent's
+provider: foresko        # owner's agent files only; default: the parent's
+model: gpt-5.1-mini      # a model of that provider; "inherit" = parent's
 budget_steps: 40         # capped at the daemon's subagent budget
 ---
 You are the database expert of this project...
@@ -77,8 +114,9 @@ with tools and a working directory that does not answer a reply-once address
 (a Telegram guest query or inline message). That is the gate the project's
 `AGENTS.md` files already pass, and a project agent can do no more than they
 can: its prompt is text from the same repository, its tools only narrow what
-a general child has, its budget is capped, its model is one the parent could
-pick itself, and every call still goes through the permission rules and
+a general child has, its budget is capped, it cannot name a provider (such
+a file is logged and left out), its model is one the parent could pick
+itself, and every call still goes through the permission rules and
 approvals. Guests therefore never get user or project types.
 
 ## Output schema

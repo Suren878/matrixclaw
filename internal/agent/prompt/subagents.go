@@ -8,12 +8,15 @@ import (
 // SubagentsInfo is what the parent's agent-tool guidance depends on: a
 // coding parent, the runtime ids a child may use (the native one first), a
 // description of each external runtime, the agent types with their
-// descriptions, the bound on background children and a child's step budget.
+// descriptions, the parent's own provider/model and the configured providers,
+// the bound on background children and a child's step budget.
 type SubagentsInfo struct {
 	Coding     bool
 	Runtimes   []string
 	External   []string
 	Types      []AgentType
+	Own        string
+	Providers  []string
 	Background int
 	Steps      int
 }
@@ -50,6 +53,13 @@ func Subagents(info SubagentsInfo) string {
 		fmt.Sprintf("- Without background the call returns the child's report, and several such calls in one reply run together; their time does not count against your budget. With background: true the call returns a task id at once and the report arrives as a message when the child finishes; wait for it with await, and send a running one new instructions with agent_steer. At most %d background children run at once.", info.Background),
 		"- output_schema makes the child's final answer a JSON value matching that schema, for results you process further.",
 	)
+	if len(info.Providers) > 0 {
+		own := ""
+		if info.Own != "" {
+			own = " (you run on " + info.Own + ")"
+		}
+		lines = append(lines, "- provider and model choose a native child's model. Omit both and the child runs on your own model"+own+"; that is what \"the same agents\" means. Configured providers: "+strings.Join(info.Providers, "; ")+". Another provider runs its default model unless model names one. model may be any model the provider serves; a part of its name that fits one model (\"gemma\") is enough; a name that fits several or none is refused with the candidates or the provider's model list, so call again with one of them. Pick a provider or model only when the user names one or a type sets it.")
+	}
 	limits := "- Children cannot start agents or use await."
 	if info.Steps > 0 {
 		limits += fmt.Sprintf(" A child has %d steps; split larger work between several children.", info.Steps)

@@ -259,7 +259,7 @@ scan:
 // generateReview asks model, of providerID, on a model slot and records the
 // generation on runID, as /compact records its summary.
 func (c *Core) generateReview(ctx context.Context, runID string, providerID string, model agent.Model, request providers.Request) (providers.Response, error) {
-	release, err := c.modelSlots.Acquire(ctx)
+	release, err := c.modelSlotsFor(providerID).Acquire(ctx)
 	if err != nil {
 		return providers.Response{}, err
 	}

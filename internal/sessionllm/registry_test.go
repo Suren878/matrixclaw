@@ -54,9 +54,9 @@ func TestAliasesFindTheConfiguredProvider(t *testing.T) {
 }
 
 func TestModelsFallBackToTheLastListingWhenTheProviderIsSlow(t *testing.T) {
-	original := modelsTimeout
-	modelsTimeout = 50 * time.Millisecond
-	defer func() { modelsTimeout = original }()
+	original, fresh := modelsTimeout, modelsFresh
+	modelsTimeout, modelsFresh = 50*time.Millisecond, 0
+	defer func() { modelsTimeout, modelsFresh = original, fresh }()
 	var slow atomic.Bool
 	listing := atomic.Value{}
 	listing.Store(`{"data":[{"id":"m1"},{"id":"m2"}]}`)
@@ -86,6 +86,26 @@ func TestModelsFallBackToTheLastListingWhenTheProviderIsSlow(t *testing.T) {
 	slow.Store(true)
 	if _, err := New("gw", []ProviderSpec{{ID: "gw", Type: providers.TypeOpenAICompat, APIKey: "k", BaseURL: server.URL + "/v1", Model: "m1"}}).Models(context.Background(), "gw"); err == nil {
 		t.Fatal("a slow provider with no earlier listing returned no error")
+	}
+}
+
+func TestModelsServeAFreshListingWithoutAskingAgain(t *testing.T) {
+	var asked atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			asked.Add(1)
+		}
+		_, _ = w.Write([]byte(`{"data":[{"id":"m1"}]}`))
+	}))
+	defer server.Close()
+	reg := New("gw", []ProviderSpec{{ID: "gw", Type: providers.TypeOpenAICompat, APIKey: "k", BaseURL: server.URL + "/v1", Model: "m1"}})
+	for range 3 {
+		if models, err := reg.Models(context.Background(), "gw"); err != nil || !slices.Equal(models, []string{"m1"}) {
+			t.Fatalf("listing = %v, %v", models, err)
+		}
+	}
+	if asked.Load() != 1 {
+		t.Fatalf("models listed %d times within a minute, want once", asked.Load())
 	}
 }
 

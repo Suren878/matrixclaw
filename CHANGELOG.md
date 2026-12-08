@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **Subagents on another provider or model.** The `agent` tool takes
+  `provider`, so a parent on a cloud model can start its children on a local
+  server, or on another model of its own provider (`model: "gemma"`; a part
+  of the name that fits one listed model is enough, and a wrong name comes
+  back with the provider's model list). Without either the children run on
+  the parent's own model. Owner agent files take `provider:` too. Guests'
+  reply-once runs keep their children on their own provider. See
+  [Subagents](docs/SUBAGENTS.md#the-childs-model).
+- **Request limit per provider.** `providers[].concurrency` bounds one
+  provider's model requests at once in place of `daemon.model_concurrency`,
+  so ten children can share a local GPU while cloud providers keep the
+  daemon's limit.
 - **Web client.** `matrixclawd` serves a browser client at its own address
   (`http://127.0.0.1:8080/`): sign in with the API token and work with the
   same sessions as in the terminal and Telegram, on a desktop or a phone.

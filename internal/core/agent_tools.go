@@ -27,8 +27,11 @@ type nativeTurn struct {
 	Goal               bool
 	ClientCapabilities ClientCapabilities
 	ToolUse            bool
-	// Model names the provider and model the run talks to.
-	Model string
+	// Model names the provider and model the run talks to; ProviderID and
+	// ModelID are its session's, which children inherit.
+	Model      string
+	ProviderID string
+	ModelID    string
 	// Plan is set while the session is in plan mode; PatchEdits when the
 	// model gets apply_patch instead of edit and multiedit.
 	Plan       bool

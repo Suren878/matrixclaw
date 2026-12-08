@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -160,7 +161,7 @@ func (c *Core) sessionEngine(pricing stepPricing) *agent.Engine {
 		Attachments: c.attachments,
 		Now:         func() time.Time { return c.now().UTC() },
 		NewID:       c.newID,
-		ModelSlots:  c.modelSlots,
+		ModelSlots:  c.modelSlotsFor(cmp.Or(pricing.compact, pricing.provider)),
 	})
 }
 
@@ -183,6 +184,8 @@ func (c *Core) sessionTurn(ctx context.Context, session Session, runtime agent.M
 		Goal:         goal,
 		ToolUse:      agent.ToolUseAllowed(runtime),
 		Model:        model,
+		ProviderID:   session.ProviderID,
+		ModelID:      session.ModelID,
 		Plan:         NormalizePermissionMode(string(session.PermissionMode)) == PermissionModePlan,
 		PatchEdits:   tools.PrefersApplyPatch(session.ModelID),
 		WindowTokens: c.sessionContextWindowTokens(session),

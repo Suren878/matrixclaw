@@ -46,6 +46,9 @@ type Core struct {
 	promptEnv PromptEnvironment
 	// modelSlots bounds the model requests of all native runs at once.
 	modelSlots *toolsched.Semaphore
+	// providerSlots bound the providers that set their own limit, by id.
+	slotsMu       sync.Mutex
+	providerSlots map[string]*toolsched.Semaphore
 	// toolLocks serialises tool calls sharing a concurrency key across runs.
 	toolLocks *toolsched.Locks
 	// compactUnavailable is set while the compact model cannot be resolved,

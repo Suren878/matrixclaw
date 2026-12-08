@@ -12,9 +12,10 @@ import (
 )
 
 // subagentsPrompt is the parent's guidance for the agent tool with the
-// runtimes and agent types it may pick now; a coding parent may pick the
-// user's agent types too.
-func (c *Core) subagentsPrompt(ctx context.Context, coding bool, workingDir string) string {
+// runtimes, providers and agent types it may pick now; a coding parent may
+// pick the user's agent types too.
+func (c *Core) subagentsPrompt(ctx context.Context, coding bool, turn nativeTurn) string {
+	workingDir := turn.WorkingDir
 	runtimes := c.subagentRuntimeInfo(ctx)
 	var external []string
 	for _, runtime := range runtimes[1:] { // the native runtime comes first
@@ -29,6 +30,8 @@ func (c *Core) subagentsPrompt(ctx context.Context, coding bool, workingDir stri
 		Runtimes:   availableSubagentRuntimeIDs(runtimes),
 		External:   external,
 		Types:      types,
+		Own:        c.ownModel(turn),
+		Providers:  c.subagentProviders(),
 		Background: c.Tuning().BackgroundAgents,
 		Steps:      c.Tuning().Budgets.Subagent.Steps,
 	})
@@ -48,6 +51,11 @@ func (c *Core) agentToolSpec(ctx context.Context, spec tools.Spec, turn nativeTu
 		return spec
 	}
 	runtime["enum"] = availableSubagentRuntimeIDs(c.subagentRuntimeInfo(ctx))
+	if provider, _ := properties["provider"].(map[string]any); provider != nil {
+		if llms := c.sessionLLMs(); llms != nil {
+			provider["enum"] = providerIDs(llms.Providers())
+		}
+	}
 	agentType["enum"] = agentTypeNames(c.agentProfiles(turn.WorkingDir, c.codingRun(ctx, turn)))
 	if raw, err := json.Marshal(schema); err == nil {
 		spec.InputJSONSchema = raw
@@ -143,6 +151,41 @@ func availableSubagentRuntimeIDs(runtimes []subagentRuntimeInfo) []string {
 			continue
 		}
 		out = append(out, id)
+	}
+	return out
+}
+
+// ownModel names the provider and model of the turn's session as
+// "provider/model"; empty when they cannot be resolved.
+func (c *Core) ownModel(turn nativeTurn) string {
+	llms := c.sessionLLMs()
+	if llms == nil {
+		return ""
+	}
+	option, model, err := llms.Normalize(turn.ProviderID, turn.ModelID)
+	if err != nil || option.ID == "" {
+		return ""
+	}
+	return option.ID + "/" + model
+}
+
+// subagentProviders describes each configured provider for the prompt, as
+// "id (label; default model m)".
+func (c *Core) subagentProviders() []string {
+	llms := c.sessionLLMs()
+	if llms == nil {
+		return nil
+	}
+	var out []string
+	for _, option := range llms.Providers() {
+		details := []string{}
+		if option.Label != "" && option.Label != option.ID {
+			details = append(details, option.Label)
+		}
+		if option.DefaultModel != "" {
+			details = append(details, "default model "+option.DefaultModel)
+		}
+		out = append(out, option.ID+" ("+strings.Join(details, "; ")+")")
 	}
 	return out
 }

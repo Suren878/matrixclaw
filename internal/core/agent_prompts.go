@@ -105,7 +105,7 @@ func (c *Core) nativeSystemPrompt(ctx context.Context, turn nativeTurn, assistan
 		sections = append(sections, prompt.WebGuidance(tools))
 	}
 	if tools.Has(agentToolName) {
-		sections = append(sections, c.subagentsPrompt(ctx, facts.coding, turn.WorkingDir))
+		sections = append(sections, c.subagentsPrompt(ctx, facts.coding, turn))
 	}
 	if tools.Has("list_mcp_resources") {
 		sections = append(sections, prompt.MCPResourcesGuidance())

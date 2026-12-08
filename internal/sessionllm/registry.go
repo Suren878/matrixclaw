@@ -40,6 +40,10 @@ type modelListing struct {
 // so a slow provider falls back to its last listing instead of a timeout.
 var modelsTimeout = 8 * time.Second
 
+// modelsFresh is how long a listing is served without asking the provider
+// again, so children started together share one listing.
+var modelsFresh = time.Minute
+
 type ProviderSpec struct {
 	ID              string
 	Name            string
@@ -142,6 +146,12 @@ func (r *Registry) Models(ctx context.Context, providerID string) ([]string, err
 			return nil, ErrNoActiveProvider
 		}
 		return nil, fmt.Errorf("%w: %q", ErrProviderNotConfigured, strings.TrimSpace(providerID))
+	}
+	r.mu.Lock()
+	last, listed := r.models[cfg.ID]
+	r.mu.Unlock()
+	if listed && time.Since(last.at) < modelsFresh {
+		return slices.Clone(last.ids), nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, modelsTimeout)
 	defer cancel()

@@ -25,7 +25,10 @@ type AgentInput struct {
 	Isolation        string
 	Readonly         bool
 	Runtime          string
-	Model            string
+	// Provider and Model pick the native child's model; both empty is the
+	// parent's own model.
+	Provider string
+	Model    string
 	// AgentType names the child's profile; "" is general.
 	AgentType string
 	// OutputSchema is the JSON schema the child's final answer must match.
@@ -50,7 +53,7 @@ func (c *Core) RunAgent(ctx context.Context, input AgentInput) (AgentResult, err
 	if prompt == "" {
 		return AgentResult{}, fmt.Errorf("%w: prompt is required", ErrInvalidInput)
 	}
-	input.Model = strings.TrimSpace(input.Model)
+	input.Provider, input.Model = strings.TrimSpace(input.Provider), strings.TrimSpace(input.Model)
 	parent, err := c.store.GetSession(ctx, input.ParentSessionID)
 	if err != nil {
 		return AgentResult{}, err
@@ -214,8 +217,8 @@ func (c *Core) subagentProfile(ctx context.Context, parent Session, input AgentI
 	if !ok {
 		return AgentProfile{}, fmt.Errorf("%w: unknown agent_type %q; available: %s", ErrInvalidInput, input.AgentType, strings.Join(agentTypeNames(c.agentProfiles(parent.WorkingDir, userAgents)), ", "))
 	}
-	if normalizeSubagentRuntime(input.Runtime) != SubagentRuntimeMatrixClaw && (profile.Name != defaultAgentType || len(input.OutputSchema) > 0) {
-		return AgentProfile{}, fmt.Errorf("%w: agent_type and output_schema work with the matrixclaw runtime only", ErrInvalidInput)
+	if normalizeSubagentRuntime(input.Runtime) != SubagentRuntimeMatrixClaw && (profile.Name != defaultAgentType || len(input.OutputSchema) > 0 || input.Provider != "") {
+		return AgentProfile{}, fmt.Errorf("%w: agent_type, provider and output_schema work with the matrixclaw runtime only", ErrInvalidInput)
 	}
 	if _, err := compileOutputSchema(input.OutputSchema); err != nil {
 		return AgentProfile{}, err
@@ -230,7 +233,15 @@ func (c *Core) createSubagent(ctx context.Context, parent Session, input AgentIn
 	if profile.Readonly {
 		isolation = SubagentIsolationShared
 	}
-	model := cmp.Or(input.Model, profile.Model)
+	providerID, model := input.Provider, input.Model
+	if runtime == SubagentRuntimeMatrixClaw {
+		var err error
+		if providerID, model, err = c.subagentModel(ctx, parent, input, profile); err != nil {
+			return Task{}, Run{}, err
+		}
+	} else {
+		model = cmp.Or(model, profile.Model)
+	}
 	taskID := c.newID("task")
 	var tree subagentWorktree
 	workingDir := parent.WorkingDir
@@ -263,7 +274,7 @@ func (c *Core) createSubagent(ctx context.Context, parent Session, input AgentIn
 		StartedAt:        now,
 		UpdatedAt:        now,
 	}
-	child, err := c.createSubagentSession(ctx, parent, runtime, model, workingDir, agentName, profile.Readonly)
+	child, err := c.createSubagentSession(ctx, parent, runtime, providerID, model, workingDir, agentName, profile.Readonly)
 	if err != nil {
 		c.removeSubagentWorktree(task)
 		return Task{}, Run{}, err

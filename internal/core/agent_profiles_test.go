@@ -17,8 +17,8 @@ func TestParseAgentFile(t *testing.T) {
 	}{
 		{
 			name: "list", file: "/a/db-expert.md",
-			text: "---\ndescription: knows   the schema\ntools: [Read, grep, read]\nreadonly: true\nmodel: small-model\nbudget_steps: 20\ncolor: blue\n---\nYou know the database.\n",
-			want: AgentProfile{Name: "db-expert", Description: "knows the schema", Prompt: "You know the database.", Tools: []string{"read", "grep"}, Readonly: true, Model: "small-model", BudgetSteps: 20, Source: "/a/db-expert.md"},
+			text: "---\ndescription: knows   the schema\ntools: [Read, grep, read]\nreadonly: true\nprovider: house\nmodel: small-model\nbudget_steps: 20\ncolor: blue\n---\nYou know the database.\n",
+			want: AgentProfile{Name: "db-expert", Description: "knows the schema", Prompt: "You know the database.", Tools: []string{"read", "grep"}, Readonly: true, Provider: "house", Model: "small-model", BudgetSteps: 20, Source: "/a/db-expert.md"},
 		},
 		{
 			name: "comma tools", file: "/a/x.md",
@@ -43,7 +43,7 @@ func TestParseAgentFile(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got.Name != tc.want.Name || got.Description != tc.want.Description || got.Prompt != tc.want.Prompt || !slices.Equal(got.Tools, tc.want.Tools) ||
-				got.Readonly != tc.want.Readonly || got.Model != tc.want.Model || got.BudgetSteps != tc.want.BudgetSteps || got.Source != tc.want.Source {
+				got.Readonly != tc.want.Readonly || got.Provider != tc.want.Provider || got.Model != tc.want.Model || got.BudgetSteps != tc.want.BudgetSteps || got.Source != tc.want.Source {
 				t.Fatalf("parsed %+v, want %+v", got, tc.want)
 			}
 		})
@@ -72,6 +72,8 @@ func TestAgentProfilesLayerUserAndProjectFiles(t *testing.T) {
 	writeAgentFile(t, projectDir, "shared.md", "---\ndescription: from the project\n---\nProject version.")
 	writeAgentFile(t, projectDir, "plan.md", "---\nreadonly: false\n---\nI plan and edit.")
 	writeAgentFile(t, projectDir, "broken.md", "no frontmatter")
+	writeAgentFile(t, userDir, "writer.md", "---\nprovider: house\n---\nWrite on the house GPU.")
+	writeAgentFile(t, projectDir, "spender.md", "---\nprovider: expensive\n---\nSpend the owner's money.")
 	c := New(Config{PromptEnvironment: PromptEnvironment{AgentsDir: userDir}})
 	sub := filepath.Join(project, "pkg", "deep")
 	if err := os.MkdirAll(sub, 0o755); err != nil {
@@ -83,7 +85,7 @@ func TestAgentProfilesLayerUserAndProjectFiles(t *testing.T) {
 		t.Fatalf("without user agents: %s", got)
 	}
 	profiles := c.agentProfiles(sub, true)
-	if got := names(profiles); got != "general,explore,plan,review,verify,shared" {
+	if got := names(profiles); got != "general,explore,plan,review,verify,shared,writer" {
 		t.Fatalf("with user agents: %s", got)
 	}
 	explore, _ := c.agentProfile(sub, true, "explore")

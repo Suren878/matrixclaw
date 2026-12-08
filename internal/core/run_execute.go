@@ -152,7 +152,7 @@ func (c *Core) nativeEngine(ctx context.Context, claimed claimedRun, session Ses
 		Attachments: c.attachments,
 		Now:         func() time.Time { return c.now().UTC() },
 		NewID:       c.newID,
-		ModelSlots:  c.modelSlots,
+		ModelSlots:  c.modelSlotsFor(pricing.provider),
 		Locks:       c.toolLocks,
 	})
 	task := agent.Task{

@@ -107,6 +107,9 @@ func (p ProviderConfig) validate() error {
 	if p.MaxOutputTokens < 0 {
 		return errors.New("max output tokens must be a positive integer")
 	}
+	if p.Concurrency < 0 {
+		return errors.New("concurrency must not be negative")
+	}
 	for model, price := range p.Prices {
 		if strings.TrimSpace(model) == "" {
 			return fmt.Errorf("%s prices need a model id or \"*\"", effective.Name)

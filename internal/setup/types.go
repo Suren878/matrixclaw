@@ -45,6 +45,9 @@ type ProviderConfig struct {
 	MaxOutputTokens int64                 `json:"max_output_tokens,omitempty"`
 	ReasoningEffort string                `json:"reasoning_effort,omitempty"`
 	ToolUseMode     providers.ToolUseMode `json:"tool_use_mode,omitempty"`
+	// Concurrency bounds this provider's model requests at once, in place of
+	// daemon.model_concurrency; 0 leaves them under the daemon's limit.
+	Concurrency int `json:"concurrency,omitempty"`
 	// Prices set what the provider's models cost, by model id or "*" for
 	// every model; they win over listed and built-in prices.
 	Prices map[string]PriceConfig `json:"prices,omitempty"`

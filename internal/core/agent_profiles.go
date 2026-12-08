@@ -19,14 +19,15 @@ import (
 
 // AgentProfile is a kind of child agent, the builtin types and the user's
 // agent files alike: the child's prompt, the tools it may use (none listed:
-// every tool a child gets), whether it is read-only, its default model and
-// step budget. LeanContext leaves large project instructions out.
+// every tool a child gets), whether it is read-only, its default provider,
+// model and step budget. LeanContext leaves large project instructions out.
 type AgentProfile struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description,omitempty"`
 	Prompt      string   `json:"prompt,omitempty"`
 	Tools       []string `json:"tools,omitempty"`
 	Readonly    bool     `json:"readonly,omitempty"`
+	Provider    string   `json:"provider,omitempty"`
 	Model       string   `json:"model,omitempty"`
 	BudgetSteps int      `json:"budget_steps,omitempty"`
 	LeanContext bool     `json:"lean_context,omitempty"`
@@ -77,6 +78,8 @@ func (c *Core) agentProfiles(workingDir string, userAgents bool) []AgentProfile 
 	add := func(profile AgentProfile, project bool) {
 		i := slices.IndexFunc(profiles, func(p AgentProfile) bool { return p.Name == profile.Name })
 		switch {
+		case project && profile.Provider != "":
+			c.logAgentFile(profile.Source, errors.New("only the owner's agent files may name a provider"))
 		case i < 0:
 			profiles = append(profiles, profile)
 		case project && i < builtin:
@@ -154,6 +157,7 @@ type agentFileHeader struct {
 	Description string    `yaml:"description"`
 	Tools       yaml.Node `yaml:"tools"`
 	Readonly    bool      `yaml:"readonly"`
+	Provider    string    `yaml:"provider"`
 	Model       string    `yaml:"model"`
 	BudgetSteps int       `yaml:"budget_steps"`
 }
@@ -182,6 +186,7 @@ func parseAgentFile(path string, data []byte) (AgentProfile, error) {
 		Description: strings.Join(strings.Fields(header.Description), " "),
 		Prompt:      strings.TrimSpace(body),
 		Readonly:    header.Readonly,
+		Provider:    strings.TrimSpace(header.Provider),
 		Model:       strings.TrimSpace(header.Model),
 		BudgetSteps: header.BudgetSteps,
 		Source:      path,

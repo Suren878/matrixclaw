@@ -86,6 +86,7 @@ func loadBootstrap() (bootstrapConfig, error) {
 			Fallbacks:         fallbackModelsFromSetup(setupCfg.FallbackModels),
 			WindowCap:         setupCfg.Daemon.ContextWindowCap,
 			ModelConcurrency:  setupCfg.Daemon.ModelConcurrency,
+			ProviderSlots:     providerConcurrencyFromSetup(setupCfg),
 			BackgroundTasks:   setupCfg.Daemon.BackgroundTasks,
 			BackgroundAgents:  setupCfg.Daemon.BackgroundAgents,
 			ToolSearchPercent: setupCfg.Modules.MCP.ToolSearchPercent,
@@ -160,6 +161,23 @@ func sessionProviderSpecsFromSetup(cfg setup.Config) []sessionllm.ProviderSpec {
 		})
 	}
 	return specs
+}
+
+// providerConcurrencyFromSetup is the request limit of each provider that
+// sets its own, keyed as sessions name the provider.
+func providerConcurrencyFromSetup(cfg setup.Config) map[string]int {
+	var limits map[string]int
+	for _, provider := range cfg.Providers {
+		if provider.Concurrency <= 0 {
+			continue
+		}
+		runtimeProvider, _ := provider.Runtime()
+		if limits == nil {
+			limits = map[string]int{}
+		}
+		limits[runtimeProvider.ID] = provider.Concurrency
+	}
+	return limits
 }
 
 func providerPrices(prices map[string]setup.PriceConfig) map[string]providers.Rates {
