@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.5
 
 - **Subagents on another provider or model.** The `agent` tool takes
   `provider`, so a parent on a cloud model can start its children on a local
@@ -159,8 +159,9 @@
   `session_budgets.spend_usd`, an index on `run_steps.created_at`).
   Migrations are one-way: an older binary refuses the migrated database.
 - **setup.json keys an older binary refuses** ("unknown keys") once they are
-  set: `fallback_models`, `providers[].prices`, `daemon.spend`,
-  `modules.mcp.tool_search_percent`, and `headers`, `bearer_token_env`,
+  set: `fallback_models`, `providers[].prices`, `providers[].concurrency`,
+  `daemon.spend`, `modules.mcp.tool_search_percent`, and `headers`,
+  `bearer_token_env`,
   `oauth_client_id` and `oauth_client_secret` on MCP servers. Remove them
   before going back. OAuth tokens in `mcp-oauth.json` are ignored by older
   binaries.
