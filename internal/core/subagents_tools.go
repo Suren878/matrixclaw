@@ -133,8 +133,8 @@ var agentToolSchema = json.RawMessage(`{
     "isolation": {"type": "string", "enum": ["shared", "worktree"], "description": "For a writing child: shared (default) works in your directory, one blocking writer at a time; worktree gives it its own git worktree and branch from your current files, so several run at once."},
     "readonly": {"type": "boolean", "description": "Give the child read-only tools, for research and review; read-only children run in parallel."},
     "runtime": {"type": "string", "enum": ["matrixclaw"], "description": "Child runtime; omit for the native matrixclaw runtime."},
-    "provider": {"type": "string", "description": "Provider for a native child; omit for your own. Another provider runs its default model unless model names one."},
-    "model": {"type": "string", "description": "Model for the child, of provider (or of yours); omit for its type's model or else your own."},
+    "provider": {"type": "string", "description": "Provider for a native child, only when the user names one; omit it to keep the agent type's provider, else your own. Another provider runs its default model unless model names one."},
+    "model": {"type": "string", "description": "Model for the child, of provider (or of yours), only when the user names one; omit it for the type's model or else your own."},
     "output_schema": {"type": "object", "description": "A JSON schema the child's final answer must match; the report is then that JSON value."}
   },
   "required": ["description", "prompt"],

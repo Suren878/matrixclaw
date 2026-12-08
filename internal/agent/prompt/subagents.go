@@ -21,10 +21,12 @@ type SubagentsInfo struct {
 	Steps      int
 }
 
-// AgentType is one kind of child the parent may start.
+// AgentType is one kind of child the parent may start; RunsOn names the
+// provider and model its type sets, if any.
 type AgentType struct {
 	Name        string
 	Description string
+	RunsOn      string
 }
 
 // Subagents is the parent's guidance for the agent tool; a coding parent
@@ -38,7 +40,11 @@ func Subagents(info SubagentsInfo) string {
 	if len(info.Types) > 0 {
 		types := make([]string, 0, len(info.Types))
 		for _, t := range info.Types {
-			types = append(types, t.Name+" ("+t.Description+")")
+			description := t.Description
+			if t.RunsOn != "" {
+				description += "; runs on " + t.RunsOn
+			}
+			types = append(types, t.Name+" ("+description+")")
 		}
 		lines = append(lines, "- agent_type picks the kind of child: "+strings.Join(types, "; ")+".")
 	}
@@ -58,7 +64,7 @@ func Subagents(info SubagentsInfo) string {
 		if info.Own != "" {
 			own = " (you run on " + info.Own + ")"
 		}
-		lines = append(lines, "- provider and model choose a native child's model. Omit both and the child runs on your own model"+own+"; that is what \"the same agents\" means. Configured providers: "+strings.Join(info.Providers, "; ")+". Another provider runs its default model unless model names one. model may be any model the provider serves; a part of its name that fits one model (\"gemma\") is enough; a name that fits several or none is refused with the candidates or the provider's model list, so call again with one of them. Pick a provider or model only when the user names one or a type sets it.")
+		lines = append(lines, "- provider and model choose a native child's model. Omit both and the child runs on your own model"+own+"; that is what \"the same agents\" means. Configured providers: "+strings.Join(info.Providers, "; ")+". Another provider runs its default model unless model names one. model may be any model the provider serves; a part of its name that fits one model (\"gemma\") is enough; a name that fits several or none is refused with the candidates or the provider's model list, so call again with one of them. Leave provider and model out unless the user names one: a type that runs on a given model keeps it only when you leave them out, and naming your own provider would move it back to you.")
 	}
 	limits := "- Children cannot start agents or use await."
 	if info.Steps > 0 {

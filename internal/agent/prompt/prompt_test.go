@@ -62,7 +62,7 @@ func TestGoldenPrompts(t *testing.T) {
 			Subagents(SubagentsInfo{
 				Coding: true, Runtimes: []string{"matrixclaw", "codex"},
 				External:   []string{"codex: available (Codex; models: gpt-5.1-codex)", "claude: unavailable (not installed)"},
-				Types:      []AgentType{{"general", "every child tool"}, {"explore", "read-only search"}},
+				Types:      []AgentType{{Name: "general", Description: "every child tool"}, {Name: "explore", Description: "read-only search"}},
 				Background: 4, Steps: 100,
 			}),
 		),
@@ -71,7 +71,12 @@ func TestGoldenPrompts(t *testing.T) {
 		"chat": JoinSections(
 			Persona("Jarvis", "", false),
 			ToolUseDiscipline(NewTools("todo_write", "web_fetch", "web_search"), false),
-			Subagents(SubagentsInfo{Runtimes: []string{"matrixclaw"}, Background: 4, Steps: 100}),
+			Subagents(SubagentsInfo{
+				Runtimes: []string{"matrixclaw"}, Background: 10, Steps: 100,
+				Types:     []AgentType{{Name: "general", Description: "every child tool"}, {Name: "writer", Description: "writes and publishes articles", RunsOn: "foresko"}},
+				Own:       "openai-codex/gpt-5.5",
+				Providers: []string{"openai-codex (OpenAI Codex; default model gpt-5.5)", "foresko (Foresko Inference; default model gemma-4-26B-A4B)"},
+			}),
 			MemoryGuidance(NewTools("memory", "session_search")),
 			Persona("Jarvis", "Answer like a pirate.", false),
 		),

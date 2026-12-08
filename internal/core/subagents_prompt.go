@@ -22,7 +22,7 @@ func (c *Core) subagentsPrompt(ctx context.Context, coding bool, turn nativeTurn
 	}
 	var types []prompt.AgentType
 	for _, profile := range c.agentProfiles(workingDir, c.ownerAgentsOffered(ctx, turn.RunID)) {
-		types = append(types, prompt.AgentType{Name: profile.Name, Description: profile.Description})
+		types = append(types, prompt.AgentType{Name: profile.Name, Description: profile.Description, RunsOn: strings.Trim(profile.Provider+"/"+profile.Model, "/")})
 	}
 	return prompt.Subagents(prompt.SubagentsInfo{
 		Coding:     coding,
