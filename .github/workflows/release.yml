@@ -40,10 +40,10 @@ jobs:
             runner: ubuntu-latest
           - goos: darwin
             goarch: amd64
-            runner: macos-latest
+            runner: ubuntu-latest
           - goos: darwin
             goarch: arm64
-            runner: macos-latest
+            runner: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v6
